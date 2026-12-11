@@ -1,25 +1,33 @@
-import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto'
-import { link, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto'
 import { join, resolve } from 'node:path'
-import type { Student, User } from '../shared/workflow.ts'
+import type { User } from '../shared/workflow.ts'
+import { blobStore, digest, fileStore, type JsonStore } from './storage.ts'
 
-type Account = User & { salt: string; passwordHash: string }
+type Account = User & { salt: string; passwordHash: string; email?: string }
 
 const scryptOptions = { N: 2 ** 15, r: 8, p: 3, maxmem: 64 * 1024 ** 2 }
 export const normalizeEmail = (email: string) => email.trim().toLowerCase()
 export const isEmail = (email: string) => email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
 
+function studentEmail(email: string) {
+  const address = normalizeEmail(email)
+  if (!isEmail(address)) return
+  const domain = address.slice(address.lastIndexOf('@') + 1)
+  if (/\.(?:test|example|invalid|localhost)$/.test(domain) || /^example\.(?:com|net|org)$/.test(domain)) return
+  return address
+}
+
 export function dataDirectory() {
   return resolve(process.env.TECHCARE_DATA_DIR || join(import.meta.dirname, '..', '.techcare'))
 }
 
-function accountFile(directory: string, email: string) {
-  const key = createHash('sha256').update(normalizeEmail(email)).digest('hex')
-  return join(directory, 'accounts', 'techcare-account-' + key + '.json')
+export function accountStore() {
+  const token = process.env.BLOB_READ_WRITE_TOKEN?.trim()
+  return token ? blobStore(token) : fileStore(dataDirectory())
 }
 
-function isMissing(error: unknown) {
-  return (error as NodeJS.ErrnoException).code === 'ENOENT'
+function accountKey(email: string) {
+  return 'accounts/techcare-account-' + digest(normalizeEmail(email)) + '.json'
 }
 
 function deriveKey(password: string, salt: string) {
@@ -32,7 +40,7 @@ function deriveKey(password: string, salt: string) {
 }
 
 export async function createAccount(
-  directory: string, email: string, profile: Omit<User, 'id'>, password: string,
+  store: JsonStore, email: string, profile: Omit<User, 'id'>, password: string,
 ) {
   const salt = randomBytes(16).toString('hex')
   const hash = await deriveKey(password, salt)
@@ -41,41 +49,43 @@ export async function createAccount(
     id: randomUUID(),
     salt,
     passwordHash: hash.toString('hex'),
+    email: profile.role === 'student' ? studentEmail(email) : undefined,
   }
-  await mkdir(join(directory, 'accounts'), { recursive: true, mode: 0o700 })
-  const destination = accountFile(directory, email)
-  const temporary = destination + '.' + randomUUID() + '.tmp'
-  try {
-    await writeFile(temporary, JSON.stringify(account), { flag: 'wx', mode: 0o600, flush: true })
-    await link(temporary, destination)
-  } finally {
-    await rm(temporary, { force: true })
+  if (!await store.write(accountKey(email), account, null)) {
+    throw Object.assign(new Error('An account with that address already exists.'), { code: 'EEXIST' })
   }
 }
 
-export async function authenticate(directory: string, email: string, password: string): Promise<User | null> {
-  const account: Account | null = await readFile(accountFile(directory, email), 'utf8')
-    .then((contents) => JSON.parse(contents))
-    .catch((error) => {
-      if (isMissing(error)) return null
-      throw error
-    })
+export async function authenticate(store: JsonStore, email: string, password: string): Promise<User | null> {
+  const keyName = accountKey(email)
+  const record = await store.read<Account>(keyName)
+  const account = record?.value
   const key = await deriveKey(password, account?.salt ?? '35afc41fd341de3c369c757c2206071c')
   const expected = Buffer.from(account?.passwordHash ?? '0'.repeat(128), 'hex')
-  if (!timingSafeEqual(key, expected) || !account) return null
+  if (!timingSafeEqual(key, expected) || !account || !record) return null
   const { id, name, department, role } = account
+  const address = role === 'student' && !account.email ? studentEmail(email) : undefined
+  if (address) await store.write(keyName, { ...account, email: address }, record.version)
   return { id, name, department, role }
 }
 
-export async function listStudents(directory: string): Promise<Student[]> {
-  const accountsDirectory = join(directory, 'accounts')
-  const names = await readdir(accountsDirectory).catch((error) => {
-    if (isMissing(error)) return []
-    throw error
-  })
-  const accounts: Account[] = await Promise.all(names
-    .filter((name) => /^techcare-account-[a-f0-9]{64}\.json$/.test(name))
-    .map(async (name) => JSON.parse(await readFile(join(accountsDirectory, name), 'utf8'))))
-  return accounts.filter(({ role }) => role === 'student').map(({ id, name }) => ({ id, name }))
+async function listAccounts(store: JsonStore): Promise<Account[]> {
+  const keys = (await store.list('accounts')).filter((key) => /^accounts\/techcare-account-[a-f0-9]{64}\.json$/.test(key))
+  const records = await Promise.all(keys.map((key) => store.read<Account>(key)))
+  return records.flatMap((record) => record ? [record.value] : [])
+}
+
+export async function listUsers(store: JsonStore): Promise<User[]> {
+  return (await listAccounts(store)).map(({ id, name, role, department }) => ({ id, name, role, department }))
     .sort((left, right) => left.name.localeCompare(right.name))
+}
+
+export async function listStudentEmails(store: JsonStore): Promise<string[]> {
+  const emails = (await listAccounts(store))
+    .filter(({ role }) => role === 'student')
+    .flatMap(({ email }) => {
+      const address = email && studentEmail(email)
+      return address ? [address] : []
+    })
+  return [...new Set(emails)]
 }

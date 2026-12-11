@@ -21,6 +21,27 @@ export const campusDate = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'As
 
 export type User = { id: string; name: string; role: Role; department: string }
 export type Student = Pick<User, 'id' | 'name'>
+export type PortalProfile = {
+  displayName?: string
+  department?: string
+  photoVersion?: string
+  bio: string
+  skills: string[]
+  available: boolean
+}
+
+export type ProfileUpdate = Omit<PortalProfile, 'photoVersion'> & { photo?: string | null }
+export const profileLabelLimit = 100
+export const profilePhotoSize = 320
+export const profilePhotoBase64Limit = 64 * 1024
+
+export function withProfileIdentity(user: User, profile?: PortalProfile): User {
+  return {
+    ...user,
+    name: profile?.displayName ?? user.name,
+    department: profile?.department ?? user.department,
+  }
+}
 
 export type NewRequest = {
   title: string
@@ -56,4 +77,11 @@ export type Ticket = Omit<NewRequest, 'integrity'> & {
   history: TimelineEvent[]
 }
 
-export type Workspace = { user: User; tickets: Ticket[]; students: Student[] }
+export type Workspace = {
+  user: User
+  tickets: Ticket[]
+  students: Student[]
+  notifications?: { unread: number; through: number }
+  profile?: PortalProfile
+  accounts?: User[]
+}

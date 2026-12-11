@@ -1,52 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent, ReactNode } from 'react'
+import type { ChangeEvent, FormEvent, ReactNode } from 'react'
+import Icon, { type IconName } from './Icon'
+import ProfilePhoto, { prepareProfilePhoto, profilePhotoFileLimit, profilePhotoTypes, profilePhotoUrl } from './ProfilePhoto'
+import Recognition from './Recognition'
 import {
-  activeLimit, campuses, campusDate, categoryNames, isClosed,
-  type Campus, type NewRequest, type RequestAction,
+  activeLimit, campuses, campusDate, categoryNames, isClosed, profileLabelLimit, withProfileIdentity,
+  type Campus, type NewRequest, type PortalProfile, type ProfileUpdate, type RequestAction,
   type Role, type Status, type Ticket, type TimelineEvent, type User, type Workspace,
 } from '../shared/workflow'
 
 const logo = new URL('./assets/kbu-logo.png', import.meta.url).href
-
-const paths = {
-  grid: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
-  qr: 'M3 3h6v6H3z M15 3h6v6h-6z M3 15h6v6H3z M15 15h3v3h3v3 M15 21v-3 M21 14v1',
-  palette: 'M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1.5-3.3 1.6 1.6 0 0 1 1.2-2.7H18a3 3 0 0 0 3-3 9 9 0 0 0-9-9Z M7 11h.01 M10 7h.01 M15 7h.01 M18 10h.01',
-  slides: 'M3 4h18v13H3z M8 21l4-4 4 4 M7 8h10 M7 12h6',
-  laptop: 'M5 4h14v12H5z M5 16l-3 4h20l-3-4',
-  video: 'M3 5h13v14H3z M16 10l5-3v10l-5-3z',
-  chart: 'M3 3v18h18 M7 16l4-5 4 2 5-6 M16 7h4v4',
-  plus: 'M12 5v14 M5 12h14',
-  search: 'M21 21l-4.3-4.3 M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z',
-  clock: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z M12 6v6l4 2',
-  award: 'M8 14l-2 8 6-3 6 3-2-8 M19 9a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z',
-  trophy: 'M8 3h8v8a4 4 0 0 1-8 0z M8 5H4v2a4 4 0 0 0 4 4 M16 5h4v2a4 4 0 0 1-4 4 M12 15v5 M8 21h8',
-  briefcase: 'M3 7h18v14H3z M8 7V3h8v4 M3 12a24 24 0 0 0 18 0 M12 12v3',
-  shield: 'M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10Z M9 12l2 2 4-4',
-  user: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
-  cap: 'M2 9l10-5 10 5-10 5z M6 11v6c4 3 8 3 12 0v-6 M22 9v6',
-  sparkle: 'M12 2l2.3 6.7L21 11l-6.7 2.3L12 20l-2.3-6.7L3 11l6.7-2.3L12 2Z M20 15v6 M17 18h6',
-  check: 'M4 12l5 5L20 6',
-  chevron: 'M9 18l6-6-6-6',
-  left: 'M19 12H5 M12 5l-7 7 7 7',
-  link: 'M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2 M14 11a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2',
-  external: 'M13 4h7v7 M20 4l-9 9 M10 4H4v16h16v-6',
-  flag: 'M5 22V3c5-4 9 4 15 0v12c-6 4-10-4-15 0',
-  close: 'M6 6l12 12 M18 6 6 18',
-  print: 'M6 9V3h12v6 M6 17H3V9h18v8h-3 M6 14h12v7H6z M17 12h.01',
-  pin: 'M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
-  globe: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z M2 12h20 M12 2a5 10 0 0 1 0 20 5 10 0 0 1 0-20Z',
-  send: 'M22 2 7 17 M22 2l-7 20-4-9-9-4Z',
-} as const
-type IconName = keyof typeof paths
-
-function Icon({ name, size = 18, className = '' }: { name: IconName; size?: number; className?: string }) {
-  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`shrink-0 ${className}`}><path d={paths[name]} /></svg>
-}
+const campusPhoto = new URL('./assets/kbu-collaboration.png', import.meta.url).href
 
 function Crest({ className = '' }: { className?: string }) {
   const [failed, setFailed] = useState(false)
-  return failed ? <span className={`${className} grid shrink-0 place-items-center rounded-xl bg-navy text-xs font-bold text-white`} aria-label="Kasem Bundit University">KBU</span> : <img src={logo} onError={() => setFailed(true)} alt="Kasem Bundit University" className={`${className} shrink-0 rounded-xl object-contain`}/>
+  return failed ? <span className={`${className} grid shrink-0 place-items-center rounded-xl bg-ink text-xs font-bold text-white`} aria-label="Kasem Bundit University">KBU</span> : <img src={logo} onError={() => setFailed(true)} alt="Kasem Bundit University" className={`${className} shrink-0 rounded-xl object-contain`}/>
 }
 const categories = [
   { name: 'Forms & QR Attendance', icon: 'qr', skills: ['Google Forms', 'QR Generation', 'Google Sheets', 'Canva'], checklist: ['Set up a Google Form with the required event fields', 'Create a branded QR check-in flyer', 'Connect responses to Google Sheets and test submissions'] },
@@ -64,16 +32,21 @@ const thaiChecklists = [
   ['ตรวจสอบฟุตเทจและตกลงความยาว', 'ตัดต่อร่างพร้อมคำบรรยาย', 'ส่งออกและแชร์วิดีโอฉบับสุดท้าย'],
   ['ตรวจสอบตารางและตกลงหลักการจัดระเบียบ', 'ทำความสะอาดและตรวจสอบข้อมูล', 'แชร์เทมเพลตพร้อมบันทึกส่งมอบ'],
 ]
-const surface = 'rounded-[22px] border border-line bg-white shadow-[0_2px_5px_#172b5609]'
-const primary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand-red px-4 py-2 text-sm font-bold text-white hover:bg-[#991831] disabled:cursor-not-allowed disabled:bg-[#eceff3] disabled:text-[#505b6d]'
-const navyButton = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-navy px-4 py-2 text-sm font-bold text-white hover:bg-[#203f81] disabled:cursor-not-allowed disabled:bg-[#eceff3] disabled:text-[#505b6d]'
-const secondary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-line bg-white px-3 py-2 text-sm font-semibold text-navy hover:bg-[#f1f5fb] disabled:cursor-not-allowed disabled:text-muted'
-const field = 'w-full min-h-11 rounded-lg border border-[#cbd4df] bg-white px-3 py-2 text-sm text-ink placeholder:text-muted'
+const surface = 'rounded-2xl border border-line bg-white shadow-[0_2px_5px_#18223008]'
+const button = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed'
+const primary = button + ' bg-brand text-ink hover:bg-brand-hover disabled:bg-slate-100 disabled:text-muted'
+const primaryDanger = button + ' bg-danger text-white hover:bg-rose-900 disabled:bg-slate-100 disabled:text-muted'
+const selected = button + ' border border-orange-200 bg-brand-soft text-brand-text'
+const secondary = button + ' border border-line bg-white px-3 text-ink hover:bg-surface-muted disabled:text-muted'
+const field = 'block min-h-11 w-full rounded-lg border border-[#8694a8] bg-white px-3 py-2 text-sm text-ink placeholder:text-muted focus-visible:outline-brand-text'
 type Lang = 'en' | 'th'
 type ModalAction = 'deliver' | 'review' | 'cancel' | 'report' | 'assign'
 type Modal = { kind: ModalAction; id: string }
 type AdminFilter = 'all' | 'overdue' | 'reported'
 type Notice = { text: string; error: boolean }
+type AuthOperation = 'sign-in' | 'sign-out'
+
+const spinner = <span className="size-4 shrink-0 animate-spin rounded-full border-2 border-current border-r-transparent" aria-hidden="true" />
 
 const tr = (lang: Lang, en: string, th: string) => lang === 'th' ? th : en
 const campusLabel = (lang: Lang, campus: Campus) => tr(
@@ -86,17 +59,73 @@ const categoryLabel = (lang: Lang, index: number) => tr(lang, categoryNames[inde
 
 const roles: Record<Role, [string, string]> = {
   admin: ['Admin', 'ผู้ดูแลระบบ'],
-  staff: ['Teacher & Staff', 'อาจารย์และบุคลากร'],
-  student: ['Student', 'นักศึกษา'],
+  staff: ['Requester', 'ผู้ขอรับบริการ'],
+  student: ['Tech Student', 'นักศึกษาเทค'],
 }
 
-const statuses: Record<Status, [string, string, string]> = {
-  Open: ['Open', 'เปิดรับงาน', 'bg-[#eaf3fd] text-[#224d79] ring-[#cfe0f3]'],
-  'In Progress': ['In Progress', 'กำลังดำเนินการ', 'bg-[#eff0ff] text-[#37388d] ring-[#dce0fb]'],
-  'Pending Review': ['Ready for Review', 'รอตรวจรับ', 'bg-[#fff2d1] text-[#71460c] ring-[#f0d698]'],
-  'Revision Requested': ['Revision Requested', 'ขอให้แก้ไข', 'bg-[#fff2d1] text-[#71460c] ring-[#f0d698]'],
-  Completed: ['Completed', 'เสร็จสิ้น', 'bg-[#e7f5ee] text-[#205e44] ring-[#cce7d8]'],
-  Cancelled: ['Cancelled', 'ยกเลิกแล้ว', 'bg-[#f1f2f4] text-[#505b6d] ring-[#dce0e5]'],
+type PortalPage = {
+  id: string
+  icon: IconName
+  label: [string, string]
+  description: [string, string]
+}
+
+const portals: Record<Role, {
+  slug: string
+  pages: [PortalPage, ...PortalPage[]]
+}> = {
+  staff: {
+    slug: 'requester',
+    pages: [
+      { id: 'overview', icon: 'grid', label: ['Requester overview', 'ภาพรวมผู้ขอรับบริการ'], description: ['Post a campus request and follow it through to approval.', 'สร้างคำขอรับบริการและติดตามจนถึงการอนุมัติ'] },
+      { id: 'new-request', icon: 'plus', label: ['New request', 'สร้างคำขอ'], description: ['Describe your campus need so a Tech Student can help.', 'อธิบายงานที่ต้องการให้นักศึกษาเทคช่วย'] },
+      { id: 'my-requests', icon: 'briefcase', label: ['My requests', 'คำขอของฉัน'], description: ['Track the status and activity of your published requests.', 'ติดตามสถานะและความคืบหน้าของคำขอที่เผยแพร่'] },
+      { id: 'pending-reviews', icon: 'check', label: ['Pending reviews', 'งานรอตรวจรับ'], description: ['Review submitted work, approve it, or ask the student for changes.', 'ตรวจงานที่ส่งมา อนุมัติ หรือขอให้นักศึกษาแก้ไข'] },
+      { id: 'completed', icon: 'archive', label: ['Completed requests', 'คำขอที่เสร็จสิ้น'], description: ['Find your approved work and its delivery history.', 'ดูงานที่อนุมัติแล้วและประวัติการส่งงาน'] },
+      { id: 'profile', icon: 'user', label: ['Profile', 'โปรไฟล์'], description: ['Update your profile.', 'อัปเดตโปรไฟล์ของคุณ'] },
+    ],
+  },
+  student: {
+    slug: 'tech-student',
+    pages: [
+      { id: 'overview', icon: 'grid', label: ['Tech Student overview', 'ภาพรวมนักศึกษาเทค'], description: ['Find campus projects and keep track of your assignments.', 'ค้นหางานในมหาวิทยาลัยและติดตามงานที่ได้รับ'] },
+      { id: 'marketplace', icon: 'search', label: ['Marketplace', 'ตลาดงาน'], description: ['Browse campus requests by category and accept a project you can take on.', 'เลือกหมวดหมู่และรับงานที่คุณทำได้'] },
+      { id: 'my-projects', icon: 'briefcase', label: ['My projects', 'งานของฉัน'], description: ['Submit work, check requested revisions, and find your completed assignments.', 'ส่งงาน ตรวจสอบสิ่งที่ต้องแก้ไข และดูงานที่ผ่านมา'] },
+      { id: 'portfolio', icon: 'award', label: ['Portfolio', 'แฟ้มผลงาน'], description: ['Your profile and approved campus contributions.', 'โปรไฟล์และผลงานที่ผ่านการอนุมัติ'] },
+      { id: 'letters', icon: 'file', label: ['Appreciation letters', 'จดหมายขอบคุณ'], description: ['Your record of completed campus contributions.', 'บันทึกการมีส่วนร่วมในโครงการที่เสร็จสิ้น'] },
+    ],
+  },
+  admin: {
+    slug: 'admin',
+    pages: [
+      { id: 'overview', icon: 'grid', label: ['Admin overview', 'ภาพรวมผู้ดูแลระบบ'], description: ['Monitor requests, deadlines, and reports across both campuses.', 'ติดตามคำขอ กำหนดส่ง และรายงานของทั้งสองวิทยาเขต'] },
+      { id: 'project-management', icon: 'briefcase', label: ['Project management', 'จัดการโครงการ'], description: ['Manage assignments and follow up on overdue or reported requests.', 'จัดการผู้รับงานและติดตามคำขอที่เกินกำหนดหรือถูกรายงาน'] },
+      { id: 'users', icon: 'user', label: ['Users', 'ผู้ใช้'], description: ['Find campus accounts by name, department, or role.', 'ค้นหาบัญชีจากชื่อ หน่วยงาน หรือบทบาท'] },
+      { id: 'letters', icon: 'file', label: ['Letter registry', 'ทะเบียนจดหมาย'], description: ['Find appreciation letters and their approval records.', 'ค้นหาจดหมายขอบคุณและบันทึกการอนุมัติ'] },
+    ],
+  },
+}
+
+const portalHref = (role: Role, page: string) => '#/' + portals[role].slug + '/' + page
+const projectPages = ['my-requests', 'pending-reviews', 'marketplace', 'my-projects', 'project-management']
+
+const badgeTone = {
+  neutral: 'bg-slate-100 text-slate-700 ring-line',
+  brand: 'bg-brand-soft text-brand-text ring-orange-200',
+  information: 'bg-[#dbeafe] text-[#1d4ed8] ring-blue-200',
+  warning: 'bg-[#fef3c7] text-[#a15808] ring-amber-200',
+  review: 'bg-[#ede9fe] text-[#7c3aed] ring-violet-200',
+  success: 'bg-[#dcfce7] text-green-800 ring-green-200',
+  danger: 'bg-rose-50 text-danger ring-rose-200',
+} as const
+
+const statuses: Record<Status, [string, string, keyof typeof badgeTone]> = {
+  Open: ['Open', 'เปิดรับงาน', 'information'],
+  'In Progress': ['In Progress', 'กำลังดำเนินการ', 'warning'],
+  'Pending Review': ['Ready for Review', 'รอตรวจรับ', 'review'],
+  'Revision Requested': ['Revision Requested', 'ขอให้แก้ไข', 'warning'],
+  Completed: ['Completed', 'เสร็จสิ้น', 'success'],
+  Cancelled: ['Cancelled', 'ยกเลิกแล้ว', 'neutral'],
 }
 
 const events: Record<TimelineEvent['type'], [string, string]> = {
@@ -112,6 +141,7 @@ const events: Record<TimelineEvent['type'], [string, string]> = {
 }
 
 const errors: Record<string, [string, string]> = {
+  photo: ['The photo could not be saved. Choose another image and try again.', 'บันทึกรูปโปรไฟล์ไม่ได้ โปรดเลือกรูปอื่นแล้วลองอีกครั้ง'],
   credentials: ['Check your email and password.', 'โปรดตรวจสอบอีเมลและรหัสผ่าน'],
   signIn: ['Your session ended. Sign in again to continue.', 'เซสชันสิ้นสุดแล้ว โปรดเข้าสู่ระบบอีกครั้ง'],
   forbidden: ['Your account cannot perform this action.', 'บัญชีของคุณไม่มีสิทธิ์ดำเนินการนี้'],
@@ -119,6 +149,8 @@ const errors: Record<string, [string, string]> = {
   conflict: ['This action is unavailable. Check the latest request status and the student’s task limit.', 'ดำเนินการไม่ได้ โปรดตรวจสอบสถานะล่าสุดและจำนวนงานของนักศึกษา'],
   invalid: ['Check the required fields and try again.', 'โปรดตรวจสอบข้อมูลที่จำเป็นแล้วลองอีกครั้ง'],
   rate: ['Too many sign-in attempts. Try again in a few minutes.', 'พยายามเข้าสู่ระบบหลายครั้งเกินไป โปรดลองใหม่ในอีกสักครู่'],
+  storageSetup: ['This deployment needs its private Innoz file storage connected. Contact your Innoz administrator.', 'การติดตั้งนี้ต้องเชื่อมต่อพื้นที่จัดเก็บส่วนตัวของ Innoz โปรดติดต่อผู้ดูแล'],
+  unavailable: ['The sign-in server is unavailable. Contact your Innoz administrator.', 'เซิร์ฟเวอร์เข้าสู่ระบบไม่พร้อมใช้งาน โปรดติดต่อผู้ดูแล Innoz'],
   server: ['The server could not complete the request. Try again.', 'เซิร์ฟเวอร์ไม่สามารถดำเนินการได้ โปรดลองอีกครั้ง'],
   network: ['Could not connect to KBU TechCare. Try again.', 'ไม่สามารถเชื่อมต่อกับ KBU TechCare โปรดลองอีกครั้ง'],
 }
@@ -132,6 +164,9 @@ async function request<T>(path: string, body?: object, signal?: AbortSignal): Pr
     body: body ? JSON.stringify(body) : undefined,
     signal,
   })
+  if (!response.headers.get('content-type')?.startsWith('application/json')) {
+    throw new ApiError('unavailable')
+  }
   const result = await response.json()
   if (!response.ok) throw new ApiError(result.error)
   return result as T
@@ -151,36 +186,64 @@ function submissionId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-function Pill({ children, tone = 'bg-[#eef3ff] text-navy ring-[#e1e9fa]' }: { children: ReactNode; tone?: string }) {
-  return <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${tone}`}>{children}</span>
+function Pill({ children, tone = 'neutral' }: { children: ReactNode; tone?: keyof typeof badgeTone }) {
+  return <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${badgeTone[tone]}`}>{children}</span>
 }
 
-function SignIn({ lang, busy, onSubmit }: {
+function SignIn({ lang, busy, notice, onSubmit }: {
   lang: Lang
   busy: boolean
+  notice: ReactNode
   onSubmit: (email: string, password: string) => void
 }) {
+  const heading = useRef<HTMLHeadingElement>(null)
+
+  useEffect(() => {
+    window.scrollTo(0, 0)
+    heading.current?.focus({ preventScroll: true })
+  }, [])
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     onSubmit(String(form.get('email') ?? ''), String(form.get('password') ?? ''))
   }
 
-  return <section className={`${surface} mx-auto mt-8 w-full max-w-md p-6 sm:mt-14 sm:p-8`}>
-    <h1 className="text-2xl font-extrabold tracking-tight text-navy">{tr(lang, 'Sign in to KBU TechCare', 'เข้าสู่ระบบ KBU TechCare')}</h1>
-    <p className="mt-2 text-sm leading-relaxed text-muted">{tr(lang, 'Use the email and password provided by your coordinator.', 'ใช้อีเมลและรหัสผ่านที่ได้รับจากผู้ประสานงาน')}</p>
-    <form className="mt-6 space-y-4" onSubmit={submit}>
-      <label className="block space-y-1.5 text-sm font-semibold">
-        {tr(lang, 'Email', 'อีเมล')}
-        <input className={field} name="email" type="email" autoComplete="username" required maxLength={254} />
-      </label>
-      <label className="block space-y-1.5 text-sm font-semibold">
-        {tr(lang, 'Password', 'รหัสผ่าน')}
-        <input className={field} name="password" type="password" autoComplete="current-password" required maxLength={128} />
-      </label>
-      <button className={`${navyButton} w-full`} disabled={busy}>{tr(lang, 'Sign in', 'เข้าสู่ระบบ')}</button>
-    </form>
-  </section>
+  return <div className="sign-in-layout">
+    <section className="sign-in-hero" aria-labelledby="campus-hero">
+      <img src={campusPhoto} alt="" width={1280} height={960} />
+      <div className="sign-in-hero-copy">
+        <h1 id="campus-hero" className="font-display">
+          {tr(lang, 'Great ideas deserve', 'ไอเดียดี ๆ ควรได้')}
+          {' '}<em>{tr(lang, 'to be built.', 'ลงมือทำ')}</em>
+        </h1>
+        <p>{tr(lang, 'Connect with DTI students for hands-on digital support across both KBU campuses.', 'เชื่อมต่อกับนักศึกษา DTI เพื่อรับบริการดิจิทัลที่มหาวิทยาลัยเกษมบัณฑิตทั้งสองวิทยาเขต')}</p>
+      </div>
+    </section>
+    <section className="sign-in-panel" aria-labelledby="sign-in-title">
+      <div className="sign-in-form">
+        <h2 id="sign-in-title" ref={heading} tabIndex={-1} className="font-display text-3xl leading-tight text-ink focus:outline-none sm:text-4xl">
+          {tr(lang, 'Sign in to KBU TechCare', 'เข้าสู่ระบบ KBU TechCare')}
+        </h2>
+        <p className="mt-2 text-sm leading-relaxed text-muted">{tr(lang, 'Use the email and password provided by your coordinator.', 'ใช้อีเมลและรหัสผ่านที่ได้รับจากผู้ประสานงาน')}</p>
+        {notice}
+        <form className="mt-6 space-y-4" onSubmit={submit}>
+          <label className="block space-y-1.5 text-sm font-semibold">
+            {tr(lang, 'Email', 'อีเมล')}
+            <input className={field} name="email" type="email" autoComplete="username" required maxLength={254} />
+          </label>
+          <label className="block space-y-1.5 text-sm font-semibold">
+            {tr(lang, 'Password', 'รหัสผ่าน')}
+            <input className={field} name="password" type="password" autoComplete="current-password" required maxLength={128} />
+          </label>
+          <button className={`${primary} w-full`} disabled={busy}>
+            {busy ? <>{spinner}{tr(lang, 'Signing in…', 'กำลังเข้าสู่ระบบ…')}</>
+              : <>{tr(lang, 'Sign in', 'เข้าสู่ระบบ')}<Icon name="chevron" size={16}/></>}
+          </button>
+        </form>
+      </div>
+    </section>
+  </div>
 }
 
 function RequestForm({ lang, user, busy, onPublish }: {
@@ -213,16 +276,14 @@ function RequestForm({ lang, user, busy, onPublish }: {
     }
   }
 
-  return <section className={`${surface} min-w-0 p-5 sm:p-7`}>
-    <h2 className="text-2xl font-extrabold tracking-tight text-navy">{tr(lang, 'Post a New Tech Request', 'สร้างคำขอรับบริการดิจิทัล')}</h2>
-    <p className="mt-2 text-sm text-muted">{user.name} · {user.department}</p>
-    <form onSubmit={submit} className="mt-5 space-y-5">
+  return <form onSubmit={submit} aria-labelledby="workspace-title" className={`${surface} space-y-5 p-5 sm:p-7`}>
+      <p className="text-sm text-muted">{user.name} · {user.department}</p>
       <fieldset>
         <legend className="mb-2.5 text-sm font-bold">{tr(lang, 'Support category', 'หมวดหมู่บริการ')}</legend>
         <div className="flex flex-wrap gap-2">
           {categories.map((entry, index) => <button
             type="button" key={entry.name} aria-pressed={index === category}
-            className={index === category ? navyButton : secondary}
+            className={index === category ? selected : secondary}
             onClick={() => { setCategory(index); setShowBrief(false) }}
           ><Icon name={entry.icon} size={16}/>{categoryLabel(lang, index)}</button>)}
         </div>
@@ -239,7 +300,7 @@ function RequestForm({ lang, user, busy, onPublish }: {
       <button type="button" className={secondary} aria-expanded={showBrief} onClick={() => setShowBrief(!showBrief)}>
         <Icon name="sparkle" size={16}/>{tr(lang, 'Suggest a Technical Brief', 'แนะนำโจทย์ทางเทคนิค')}
       </button>
-      {showBrief && <ul className="list-disc space-y-1 rounded-xl bg-[#eff4ff] py-3 pr-4 pl-8 text-sm text-navy">
+      {showBrief && <ul className="list-disc space-y-1 rounded-xl bg-blue-50 py-3 pr-4 pl-8 text-sm text-blue-900">
         {(lang === 'th' ? thaiChecklists[category] : categories[category].checklist).map((step) => <li key={step}>{step}</li>)}
       </ul>}
       <div className="grid gap-4 sm:grid-cols-2">
@@ -254,14 +315,13 @@ function RequestForm({ lang, user, busy, onPublish }: {
           <input className={field} type="date" min={campusDate()} value={due} onChange={(event) => setDue(event.target.value)} required />
         </label>
       </div>
-      <label className="flex min-h-11 items-center gap-3 rounded-xl border border-line bg-[#f7f9fc] p-3 text-sm text-muted">
-        <input type="checkbox" required checked={integrity} onChange={(event) => setIntegrity(event.target.checked)} className="size-5 shrink-0 accent-navy"/>
+      <label className="flex min-h-11 items-center gap-3 rounded-xl border border-line bg-surface-muted p-3 text-sm text-muted">
+        <input type="checkbox" required checked={integrity} onChange={(event) => setIntegrity(event.target.checked)} className="size-5 shrink-0 accent-brand-text"/>
         {tr(lang, 'I confirm this is campus support and does not involve graded coursework or exams.', 'ขอยืนยันว่าเป็นงานสนับสนุนมหาวิทยาลัยที่ไม่เกี่ยวข้องกับการบ้านหรือการสอบที่มีคะแนน')}
       </label>
       <p className="text-sm text-muted">{tr(lang, 'Students can read open requests. Keep private information out of the title and description.', 'นักศึกษาสามารถอ่านคำขอที่เปิดอยู่ได้ โปรดหลีกเลี่ยงข้อมูลส่วนตัวในชื่อและรายละเอียด')}</p>
       <button className={`${primary} w-full`} disabled={busy}><Icon name="send"/>{tr(lang, 'Publish Request', 'เผยแพร่คำขอ')}</button>
-    </form>
-  </section>
+  </form>
 }
 
 function TicketCard({ ticket, lang, actions }: { ticket: Ticket; lang: Lang; actions: ReactNode }) {
@@ -279,40 +339,40 @@ function TicketCard({ ticket, lang, actions }: { ticket: Ticket; lang: Lang; act
 
   return <article className={`${surface} min-w-0 p-5`}>
     <div className="flex flex-wrap items-center gap-2">
-      <Pill><Icon name={details.icon} size={14} />{categoryLabel(lang, ticket.category)}</Pill>
+      <Pill tone="brand"><Icon name={details.icon} size={14} />{categoryLabel(lang, ticket.category)}</Pill>
       <Pill tone={tone}>{tr(lang, statusEn, statusTh)}</Pill>
-      {overdue(ticket) && <Pill tone="bg-[#fce7ed] text-brand-red ring-[#f1c3d1]">{tr(lang, 'Overdue', 'เกินกำหนด')}</Pill>}
-      {ticket.report && <Pill tone="bg-[#fff2d1] text-[#71460c] ring-[#f0d698]">{tr(lang, 'Reported', 'ถูกรายงาน')}</Pill>}
+      {overdue(ticket) && <Pill tone="danger">{tr(lang, 'Overdue', 'เกินกำหนด')}</Pill>}
+      {ticket.report && <Pill tone="warning">{tr(lang, 'Reported', 'ถูกรายงาน')}</Pill>}
     </div>
     <h3 className="mt-3 text-lg font-extrabold leading-snug text-ink [overflow-wrap:anywhere]">{ticket.title}</h3>
     <p className="mt-1 text-sm text-muted [overflow-wrap:anywhere]">{ticket.requester} · {ticket.department} · {campusLabel(lang, ticket.campus)}</p>
-    <p className="mt-2 text-sm text-muted">{tr(lang, 'Due', 'กำหนดส่ง')} {dateLabel(ticket.due, lang)}</p>
-    {ticket.assignee && <p className="mt-1 text-sm font-semibold text-navy">{tr(lang, 'Assigned to', 'ผู้รับงาน')} {ticket.assignee}</p>}
-    <p className="mt-3 rounded-xl bg-[#f6f8fc] px-3 py-2.5 text-sm leading-relaxed whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{ticket.description}</p>
+    <p className="mt-2 flex items-center gap-1.5 text-sm text-muted"><Icon name="clock" size={15}/>{tr(lang, 'Due', 'กำหนดส่ง')} <time dateTime={ticket.due}>{dateLabel(ticket.due, lang)}</time></p>
+    {ticket.assignee && <p className="mt-1 text-sm font-semibold text-ink">{tr(lang, 'Assigned to', 'ผู้รับงาน')} {ticket.assignee}</p>}
+    <p className="mt-3 rounded-xl bg-surface-muted px-3 py-2.5 text-sm leading-relaxed whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{ticket.description}</p>
     {ticket.delivery && <div className="mt-3 text-sm text-muted [overflow-wrap:anywhere]">
-      <p className="font-semibold text-navy">{tr(lang, 'Delivery', 'งานที่ส่ง')}</p>
+      <p className="font-semibold text-ink">{tr(lang, 'Delivery', 'งานที่ส่ง')}</p>
       {deliveryLink
-        ? <a href={deliveryLink} target="_blank" rel="noreferrer" className="inline-flex min-h-9 items-center gap-1 text-navy underline"><Icon name="external" size={15}/>{tr(lang, 'Open deliverable', 'เปิดลิงก์งาน')}</a>
+        ? <a href={deliveryLink} target="_blank" rel="noreferrer" className="inline-flex min-h-9 items-center gap-1 text-brand-text underline"><Icon name="external" size={15}/>{tr(lang, 'Open deliverable', 'เปิดลิงก์งาน')}</a>
         : <p className="whitespace-pre-wrap">{ticket.delivery}</p>}
     </div>}
-    {ticket.revision && <div className="mt-3 rounded-xl bg-[#fff6df] p-3 text-sm text-[#71460c]">
+    {ticket.revision && <div className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
       <p className="font-semibold">{tr(lang, 'Changes requested', 'สิ่งที่ต้องแก้ไข')}</p>
       <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{ticket.revision}</p>
     </div>}
-    {ticket.report?.note && <p className="mt-3 rounded-xl bg-[#fff6df] p-3 text-sm text-[#71460c] [overflow-wrap:anywhere]">
+    {ticket.report?.note && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 [overflow-wrap:anywhere]">
       <strong>{tr(lang, 'Report reason', 'เหตุผลที่รายงาน')}</strong> · {ticket.report.note}
     </p>}
     <details className="mt-2 text-sm text-muted">
-      <summary className="min-h-11 cursor-pointer rounded-md py-3 font-semibold text-navy">{tr(lang, 'Task brief', 'สรุปงาน')}</summary>
+      <summary className="min-h-11 cursor-pointer rounded-md py-3 font-semibold text-ink">{tr(lang, 'Task brief', 'สรุปงาน')}</summary>
       <ul className="space-y-1">
         {(lang === 'th' ? thaiChecklists[ticket.category] : details.checklist).map((step) => <li key={step} className="flex gap-2">
-          <Icon name="check" size={15} className="mt-0.5 text-[#207751]"/>{step}
+          <Icon name="check" size={15} className="mt-0.5 text-green-800"/>{step}
         </li>)}
       </ul>
       <p className="mt-2">{details.skills.join(' · ')}</p>
     </details>
     {ticket.history.length > 0 && <details className="text-sm text-muted">
-      <summary className="min-h-11 cursor-pointer rounded-md py-3 font-semibold text-navy">{tr(lang, 'Activity history', 'ประวัติการดำเนินการ')}</summary>
+      <summary className="min-h-11 cursor-pointer rounded-md py-3 font-semibold text-ink">{tr(lang, 'Activity history', 'ประวัติการดำเนินการ')}</summary>
       <ol className="space-y-2 border-l border-line pl-3">
         {[...ticket.history].reverse().map((event, index) => <li key={event.at + '-' + index} className="[overflow-wrap:anywhere]">
           <p><strong>{tr(lang, ...events[event.type])}</strong> · {event.actor} · <time dateTime={event.at}>{dateLabel(event.at, lang)}</time></p>
@@ -339,13 +399,134 @@ function Dialog({ title, lang, onClose, children }: {
   }, [])
 
   return <dialog ref={dialog} aria-labelledby="dialog-title" onCancel={(event) => { event.preventDefault(); onClose() }}
-    className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-line bg-white text-ink shadow-2xl backdrop:bg-[#101e36]/55">
+    className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-line bg-white text-ink shadow-2xl backdrop:bg-ink/60">
     <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-2">
-      <h2 id="dialog-title" className="text-lg font-bold text-navy">{title}</h2>
+      <h2 id="dialog-title" className="text-lg font-bold text-ink">{title}</h2>
       <button autoFocus type="button" className={secondary} aria-label={tr(lang, 'Close dialog', 'ปิดหน้าต่าง')} onClick={onClose}><Icon name="close" /></button>
     </div>
     <div className="p-5">{children}</div>
   </dialog>
+}
+
+function ProfileEditor({ user, profile, focus, lang, busy, error, onClose, onSave }: {
+  user: User
+  profile?: PortalProfile
+  focus: 'details' | 'photo'
+  lang: Lang
+  busy: boolean
+  error?: string
+  onClose: () => void
+  onSave: (profile: ProfileUpdate) => Promise<boolean>
+}) {
+  const t = (en: string, th: string) => tr(lang, en, th)
+  const [formError, setFormError] = useState<'details' | 'skills'>()
+  const [photo, setPhoto] = useState<string | null>()
+  const [photoError, setPhotoError] = useState<'format' | 'invalid'>()
+  const [preparingPhoto, setPreparingPhoto] = useState(false)
+  const preview = photo === undefined ? profilePhotoUrl(profile?.photoVersion)
+    : photo ? 'data:image/jpeg;base64,' + photo : undefined
+
+  async function selectPhoto(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0]
+    event.currentTarget.value = ''
+    if (!file) return
+    if (!profilePhotoTypes.includes(file.type) || file.size > profilePhotoFileLimit) {
+      setPhotoError('format')
+      return
+    }
+    setPhotoError(undefined)
+    setPreparingPhoto(true)
+    try {
+      setPhoto(await prepareProfilePhoto(file))
+    } catch {
+      setPhotoError('invalid')
+    } finally {
+      setPreparingPhoto(false)
+    }
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy || preparingPhoto) return
+    const form = new FormData(event.currentTarget)
+    const displayName = String(form.get('displayName') ?? '').trim()
+    const department = String(form.get('department') ?? '').trim()
+    const skills = String(form.get('skills') ?? '').split(',').map((skill) => skill.trim()).filter(Boolean)
+    if (!displayName || !department) {
+      setFormError('details')
+      return
+    }
+    if (skills.length > 8 || skills.some((skill) => skill.length > 30)) {
+      setFormError('skills')
+      return
+    }
+    setFormError(undefined)
+    if (await onSave({ displayName, department, bio: String(form.get('bio') ?? ''), skills, available: form.has('available'), photo })) onClose()
+  }
+
+  const validationMessage = formError === 'details'
+    ? t('Enter your display name and department.', 'กรอกชื่อที่แสดงและชื่อหน่วยงาน')
+    : formError === 'skills'
+      ? t('Enter up to 8 skills, each no longer than 30 characters.', 'กรอกทักษะได้สูงสุด 8 รายการ แต่ละรายการไม่เกิน 30 ตัวอักษร')
+      : error
+
+  return <form className="space-y-4" aria-labelledby="profile-information" onSubmit={submit}>
+      <div className="flex flex-wrap items-start gap-4 rounded-xl border border-line bg-surface-muted p-3">
+        <ProfilePhoto name={user.name} src={preview}
+          className="grid size-16 shrink-0 place-items-center rounded-full bg-brand-soft text-lg font-bold text-brand-text" />
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <label htmlFor="profile-photo" className="block text-sm font-semibold">{t('Profile photo', 'รูปโปรไฟล์')}</label>
+          <input id="profile-photo" type="file" accept={profilePhotoTypes.join(',')} onChange={selectPhoto}
+            aria-describedby="profile-photo-hint" disabled={preparingPhoto || busy} autoFocus={focus === 'photo'}
+            className="block w-full text-sm text-muted file:mr-2 file:rounded-lg file:border file:border-line file:bg-white file:px-3 file:py-2 file:font-semibold file:text-ink" />
+          <p id="profile-photo-hint" className="text-xs text-muted">{t('JPEG, PNG, or WebP up to 10 MB.', 'ไฟล์ JPEG, PNG หรือ WebP ขนาดไม่เกิน 10 MB')}</p>
+          {preview && <button type="button" className="min-h-11 text-sm font-semibold text-brand-text underline"
+            disabled={preparingPhoto || busy} onClick={() => { setPhoto(null); setPhotoError(undefined) }}>
+            {t('Remove photo', 'ลบรูปโปรไฟล์')}
+          </button>}
+          {preparingPhoto && <p role="status" className="text-sm text-muted">{t('Preparing photo…', 'กำลังเตรียมรูปโปรไฟล์…')}</p>}
+          {photoError && <p role="alert" className="text-sm text-danger">{photoError === 'format'
+            ? t('Choose a JPEG, PNG, or WebP photo under 10 MB.', 'เลือกรูป JPEG, PNG หรือ WebP ขนาดไม่เกิน 10 MB')
+            : t('This image could not be opened. Try a different photo.', 'เปิดรูปนี้ไม่ได้ โปรดเลือกรูปอื่น')}</p>}
+        </div>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="block space-y-1.5 text-sm font-semibold">
+          {t('Display name', 'ชื่อที่แสดง')}
+          <input className={field} name="displayName" autoComplete="name" maxLength={profileLabelLimit}
+            defaultValue={user.name} required autoFocus={focus === 'details'} />
+        </label>
+        <label className="block space-y-1.5 text-sm font-semibold">
+          {t('Department or faculty', 'หน่วยงานหรือคณะ')}
+          <input className={field} name="department" maxLength={profileLabelLimit} defaultValue={user.department} required />
+        </label>
+      </div>
+      {user.role === 'staff' && <p className="text-sm text-muted">
+        {t('Your display name and department appear on new requests you publish.', 'ชื่อที่แสดงและหน่วยงานจะปรากฏบนคำขอใหม่ที่คุณเผยแพร่')}
+      </p>}
+      <label className="block space-y-1.5 text-sm font-semibold">
+        {t('About you', 'เกี่ยวกับคุณ')}
+        <textarea className={field} name="bio" rows={4} maxLength={400} defaultValue={profile?.bio} />
+      </label>
+      {user.role === 'student' && <>
+        <div className="space-y-1.5 text-sm">
+          <label className="font-semibold" htmlFor="profile-skills">{t('Skills', 'ทักษะ')}</label>
+          <input className={field} id="profile-skills" name="skills" defaultValue={profile?.skills.join(', ')} maxLength={254}
+            aria-describedby="profile-skill-hint" aria-invalid={formError === 'skills'} />
+          <span id="profile-skill-hint" className="block font-normal text-muted">{t('Separate up to 8 skills with commas.', 'ใช้เครื่องหมายจุลภาคคั่นทักษะได้สูงสุด 8 รายการ')}</span>
+        </div>
+        <label className="flex min-h-11 items-center gap-2 text-sm font-semibold">
+          <input className="size-5 accent-brand-text" type="checkbox" name="available" defaultChecked={profile?.available} />
+          {t('Open to collaboration', 'พร้อมร่วมงาน')}
+        </label>
+      </>}
+      {validationMessage && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-danger">{validationMessage}</p>}
+      {busy && <p role="status" className="text-sm text-muted">{t('Saving profile…', 'กำลังบันทึกโปรไฟล์…')}</p>}
+      <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-4">
+        <button type="button" className={secondary} onClick={onClose} disabled={busy}>{t('Cancel', 'ยกเลิก')}</button>
+        <button className={primary} disabled={busy || preparingPhoto}>{t('Save changes', 'บันทึกการเปลี่ยนแปลง')}</button>
+      </div>
+  </form>
 }
 
 const dialogTitles: Record<ModalAction, [string, string]> = {
@@ -371,7 +552,7 @@ function ActionDialog({ kind, ticket, lang, students, busy, error, onClose, onAc
   const t = (en: string, th: string) => tr(lang, en, th)
   const buttonLabel = {
     deliver: t('Submit for Review', 'ส่งเพื่อตรวจรับ'),
-    review: t('Approve work', 'อนุมัติงาน'),
+    review: t('Approve and issue letter', 'อนุมัติและออกจดหมาย'),
     cancel: t('Confirm cancellation', 'ยืนยันการยกเลิก'),
     report: t('Send report to Admin', 'ส่งรายงานให้ผู้ดูแล'),
     assign: t('Save assignment', 'บันทึกการมอบหมาย'),
@@ -388,8 +569,8 @@ function ActionDialog({ kind, ticket, lang, students, busy, error, onClose, onAc
 
   return <Dialog title={tr(lang, ...dialogTitles[kind])} lang={lang} onClose={onClose}>
     <form onSubmit={submit} className="space-y-4">
-      <p className="font-semibold text-navy [overflow-wrap:anywhere]">{ticket.title}</p>
-      {error && <p role="alert" className="rounded-lg bg-[#fce7ed] p-3 text-sm text-brand-red">{error}</p>}
+      <p className="font-semibold text-ink [overflow-wrap:anywhere]">{ticket.title}</p>
+      {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-danger">{error}</p>}
       {kind === 'assign' ? <label className="block space-y-1.5 text-sm font-semibold">
         {t('Assign to', 'มอบหมายให้')}
         <select className={field} value={assigneeId} onChange={(event) => setAssigneeId(event.target.value)}>
@@ -399,13 +580,13 @@ function ActionDialog({ kind, ticket, lang, students, busy, error, onClose, onAc
       </label> : <label className="block space-y-1.5 text-sm font-semibold">
         {kind === 'deliver' ? t('Deliverable link or handover note', 'ลิงก์ส่งงานหรือหมายเหตุ')
           : kind === 'report' ? t('Reason for reporting', 'เหตุผลที่รายงาน')
-            : kind === 'review' ? t('Feedback or requested changes', 'ข้อเสนอแนะหรือสิ่งที่ต้องแก้ไข')
+            : kind === 'review' ? t('Appreciation message or requested changes', 'ข้อความขอบคุณหรือสิ่งที่ต้องแก้ไข')
               : t('Cancellation reason (optional)', 'เหตุผลที่ยกเลิก (ไม่บังคับ)')}
         <textarea className={`${field} resize-y`} rows={4} maxLength={1000}
           required={kind === 'deliver' || kind === 'report'} value={note} onChange={(event) => setNote(event.target.value)} />
       </label>}
       <div className="flex flex-wrap gap-2">
-        <button className={kind === 'cancel' ? primary : navyButton} disabled={busy}>{buttonLabel}</button>
+        <button className={kind === 'cancel' ? primaryDanger : primary} disabled={busy}>{buttonLabel}</button>
         {kind === 'review' && <button type="button" className={secondary} disabled={busy || !note.trim()} onClick={async () => {
           if (await onAction({ type: 'revise', note: note.trim() })) onClose()
         }}>{t('Request changes', 'ขอให้แก้ไข')}</button>}
@@ -414,23 +595,101 @@ function ActionDialog({ kind, ticket, lang, students, busy, error, onClose, onAc
   </Dialog>
 }
 
+function AccountDirectory({ accounts, lang }: { accounts: User[]; lang: Lang }) {
+  const [query, setQuery] = useState('')
+  const [role, setRole] = useState('')
+  const t = (en: string, th: string) => tr(lang, en, th)
+  const search = query.trim().toLowerCase()
+  const filtered = accounts.filter((account) => (!role || account.role === role)
+    && [account.name, account.department, ...roles[account.role]].some((value) => value.toLowerCase().includes(search)))
+
+  return <section className="space-y-4">
+    <div className="flex flex-wrap gap-3">
+      <label className="block min-w-48 space-y-1 text-sm font-semibold text-muted">
+        {t('Search accounts', 'ค้นหาบัญชี')}
+        <input className={field} type="search" value={query} onChange={(event) => setQuery(event.target.value)} />
+      </label>
+      <label className="block space-y-1 text-sm font-semibold text-muted">
+        {t('Role', 'บทบาท')}
+        <select className={field} value={role} onChange={(event) => setRole(event.target.value)}>
+          <option value="">{t('All roles', 'ทุกบทบาท')}</option>
+          {(Object.entries(roles) as [Role, [string, string]][]).map(([id, label]) =>
+            <option key={id} value={id}>{t(...label)}</option>)}
+        </select>
+      </label>
+    </div>
+    {filtered.length ? <div className={`${surface} overflow-auto`}>
+      <table className="portal-table">
+        <thead>
+          <tr><th scope="col">{t('Name', 'ชื่อ')}</th><th scope="col">{t('Department', 'หน่วยงาน')}</th><th scope="col">{t('Role', 'บทบาท')}</th></tr>
+        </thead>
+        <tbody>
+          {filtered.map((account) => <tr key={account.id}>
+            <th scope="row"><div className="flex items-center gap-2"><Icon name="user" size={16} />{account.name}</div></th>
+            <td>{account.department}</td>
+            <td><Pill tone="brand">{t(...roles[account.role])}</Pill></td>
+          </tr>)}
+        </tbody>
+      </table>
+    </div> : <p className="empty-state">{t('No accounts match these filters.', 'ไม่พบบัญชีที่ตรงกับตัวกรอง')}</p>}
+  </section>
+}
+
 export default function App() {
   const [lang, setLang] = useState<Lang>('en')
+  const [hash, setHash] = useState(() => window.location.hash)
   const [workspace, setWorkspace] = useState<Workspace | null>()
   const [notice, setNotice] = useState<Notice>()
   const [busy, setBusy] = useState(false)
+  const [authOperation, setAuthOperation] = useState<AuthOperation>()
   const [modal, setModal] = useState<Modal | null>(null)
+  const [editingProfile, setEditingProfile] = useState<'details' | 'photo'>()
   const [category, setCategory] = useState(-1)
+  const [projectQuery, setProjectQuery] = useState('')
   const [filter, setFilter] = useState<AdminFilter>('all')
   const [fullscreen, setFullscreen] = useState(Boolean(document.fullscreenElement))
+  const pageHeading = useRef<HTMLHeadingElement>(null)
   const updating = useRef(false)
   const polling = useRef<AbortController | null>(null)
   const t = (en: string, th: string) => tr(lang, en, th)
-  const user = workspace?.user
+  const account = workspace?.user
+  const user = account && withProfileIdentity(account, workspace.profile)
   const tickets = workspace?.tickets ?? []
+  const notifications = workspace?.notifications
   const modalTicket = modal ? tickets.find(({ id }) => id === modal.id) : undefined
+  const portal = user ? portals[user.role] : null
+  const path = /^#\/([\w-]+)\/([\w-]+)(?:\/([a-f0-9]{32}))?$/.exec(hash)
+  const section = path?.[1] === portal?.slug ? path?.[2] : undefined
+  const page = portal?.pages.find(({ id }) => id === section) ?? portal?.pages[0]
+  const letterId = page && (page.id === 'letters' || page.id === 'completed') ? path?.[3] : undefined
+  const projectId = page && projectPages.includes(page.id) ? path?.[3] : undefined
+  const detailId = letterId ?? projectId
+  const project = projectId ? tickets.find(({ id }) => id === projectId) : undefined
+  const pageHref = user && page ? portalHref(user.role, page.id) + (detailId ? '/' + detailId : '') : null
+  const overview = page?.id === 'overview'
+  const overviewAction = user?.role === 'staff' ? 'new-request'
+    : user?.role === 'student' ? 'marketplace' : 'project-management'
+  const pageAction = !detailId && (overview || page?.id === 'my-requests')
+    ? portal?.pages.find(({ id }) => id === overviewAction) : undefined
 
   useEffect(() => { document.documentElement.lang = lang }, [lang])
+  useEffect(() => {
+    if (page?.id !== 'profile' && page?.id !== 'portfolio') setEditingProfile(undefined)
+  }, [page?.id])
+  useEffect(() => {
+    const sync = () => setHash(window.location.hash)
+    window.addEventListener('hashchange', sync)
+    return () => window.removeEventListener('hashchange', sync)
+  }, [])
+  useEffect(() => {
+    if (pageHref && window.location.hash !== pageHref) window.history.replaceState(null, '', pageHref)
+  }, [hash, pageHref])
+  useEffect(() => {
+    if (pageHref) {
+      window.scrollTo(0, 0)
+      pageHeading.current?.focus({ preventScroll: true })
+    }
+  }, [pageHref])
   useEffect(() => {
     const sync = () => setFullscreen(Boolean(document.fullscreenElement))
     document.addEventListener('fullscreenchange', sync)
@@ -450,7 +709,7 @@ export default function App() {
         if (error instanceof ApiError && error.message === 'signIn') setWorkspace(null)
         else if (initial) {
           setWorkspace(null)
-          setNotice({ text: 'network', error: true })
+          setNotice({ text: error instanceof ApiError ? error.message : 'network', error: true })
         }
       } finally {
         if (polling.current === controller) polling.current = null
@@ -484,6 +743,7 @@ export default function App() {
       if (code === 'signIn') {
         setWorkspace(null)
         setModal(null)
+        setEditingProfile(undefined)
       }
       setNotice({ text: code, error: true })
       return false
@@ -493,8 +753,41 @@ export default function App() {
     }
   }
 
+  async function signIn(email: string, password: string) {
+    if (updating.current) return
+    setAuthOperation('sign-in')
+    try {
+      await mutate(() => request<Workspace>('login', { email, password }))
+    } finally {
+      setAuthOperation(undefined)
+    }
+  }
+
+  async function signOut() {
+    if (updating.current) return
+    setAuthOperation('sign-out')
+    try {
+      await mutate(async () => {
+        await request('logout', {})
+        setModal(null)
+        setEditingProfile(undefined)
+        setCategory(-1)
+        setProjectQuery('')
+        setFilter('all')
+        window.history.replaceState(null, '', window.location.pathname + window.location.search)
+        setHash('')
+        return null
+      })
+    } finally {
+      setAuthOperation(undefined)
+    }
+  }
+
   function act(id: string, action: RequestAction) {
-    return mutate(() => request<Workspace>('requests/' + id + '/actions', action), tr(lang, ...events[action.type]))
+    const success = action.type === 'approve'
+      ? t('Work approved and appreciation letter issued.', 'อนุมัติงานและออกจดหมายขอบคุณแล้ว')
+      : tr(lang, ...events[action.type])
+    return mutate(() => request<Workspace>('requests/' + id + '/actions', action), success)
   }
 
   function openModal(kind: ModalAction, id: string) {
@@ -516,55 +809,123 @@ export default function App() {
   const past = tickets.filter((ticket) => ticket.assigneeId === user?.id && isClosed(ticket.status))
   const reportCount = tickets.filter(({ report }) => Boolean(report)).length
   const overdueCount = tickets.filter(overdue).length
-  const needsReview = tickets.filter(({ status }) => status === 'Pending Review').length
+  const reviews = tickets.filter(({ status }) => status === 'Pending Review')
+  const completed = tickets.filter(({ status }) => status === 'Completed')
   const revisionCount = active.filter(({ status }) => status === 'Revision Requested').length
+  const query = projectQuery.trim().toLowerCase()
+  const matchesProject = (ticket: Ticket) => [ticket.title, ticket.requester, ticket.assignee, ticket.id,
+    categoryLabel(lang, ticket.category)].some((value) => value?.toLowerCase().includes(query))
+  const marketplace = openTickets.filter((ticket) => (category === -1 || ticket.category === category) && matchesProject(ticket))
+  const stats: [IconName, string, number][] = user?.role === 'student' ? [
+    ['briefcase', t('Marketplace requests', 'คำขอที่เปิดรับ'), openTickets.length],
+    ['clock', t('Active projects', 'งานที่กำลังทำ'), active.length],
+    ['check', t('My completed tasks', 'งานที่ทำสำเร็จ'), past.filter(({ status }) => status === 'Completed').length],
+  ] : user?.role === 'staff' ? [
+    ['briefcase', t('My requests', 'คำขอของฉัน'), tickets.length],
+    ['clock', t('Awaiting review', 'รอตรวจรับ'), reviews.length],
+    ['check', t('Completed requests', 'คำขอที่เสร็จสิ้น'), completed.length],
+  ] : [
+    ['briefcase', t('All requests', 'คำขอทั้งหมด'), tickets.length],
+    ['clock', t('Overdue requests', 'คำขอเกินกำหนด'), overdueCount],
+    ['flag', t('Reported requests', 'คำขอที่ถูกรายงาน'), reportCount],
+  ]
 
   const noticeText = notice?.error
     ? notice.text === 'fullscreen' ? t('Full screen is unavailable in this browser.', 'เบราว์เซอร์นี้ไม่รองรับโหมดเต็มหน้าจอ')
       : tr(lang, ...(errors[notice.text] ?? errors.server))
     : notice?.text
 
-  function card(ticket: Ticket) {
+  function card(ticket: Ticket, showDetailLink = true) {
     if (!user) return null
     const live = !isClosed(ticket.status)
     const assigned = ticket.assigneeId === user.id
     const report = user.role !== 'admin' && live && !ticket.report
+    const detailsPage = user.role === 'staff' ? (page?.id === 'pending-reviews' ? 'pending-reviews' : 'my-requests')
+      : user.role === 'admin' ? 'project-management' : assigned ? 'my-projects' : 'marketplace'
+    const detailsHref = portalHref(user.role, detailsPage) + '/' + ticket.id
+    const detailLink = showDetailLink && <a className={secondary} href={detailsHref}>
+      {t('View project', 'ดูโครงการ')}<Icon name="chevron" size={15}/>
+    </a>
     const actions = <>
       {user.role === 'staff' && <>
-        {ticket.status === 'Pending Review' && <button className={navyButton} type="button" disabled={busy} onClick={() => openModal('review', ticket.id)}>{t('Review delivery', 'ตรวจรับงาน')}</button>}
+        {ticket.status === 'Pending Review' && <button className={primary} type="button" disabled={busy} onClick={() => openModal('review', ticket.id)}>{t('Review delivery', 'ตรวจรับงาน')}</button>}
         {live && <button className={secondary} type="button" disabled={busy} onClick={() => openModal('cancel', ticket.id)}>{t('Cancel request', 'ยกเลิกคำขอ')}</button>}
       </>}
       {user.role === 'student' && <>
-        {ticket.status === 'Open' && !ticket.report && <button className={navyButton} type="button" disabled={busy || active.length >= activeLimit} onClick={() => void act(ticket.id, { type: 'accept' })}><Icon name="check" size={16}/>{t('Accept task', 'รับงาน')}</button>}
+        {ticket.status === 'Open' && !ticket.report && <button className={primary} type="button" disabled={busy || active.length >= activeLimit} onClick={async () => {
+          if (await act(ticket.id, { type: 'accept' })) window.location.hash = portalHref('student', 'my-projects') + '/' + ticket.id
+        }}><Icon name="check" size={16}/>{t('Accept project', 'รับงาน')}</button>}
         {assigned && (ticket.status === 'In Progress' || ticket.status === 'Revision Requested') &&
           <button className={primary} type="button" disabled={busy} onClick={() => openModal('deliver', ticket.id)}><Icon name="send" size={16}/>{t('Submit work', 'ส่งงาน')}</button>}
       </>}
       {user.role === 'admin' && <>
-        {ticket.report && <button className={navyButton} type="button" disabled={busy} onClick={() => void act(ticket.id, { type: 'dismissReport' })}>{t('Clear report', 'ปิดรายงาน')}</button>}
-        {live && !ticket.report && <button className={navyButton} type="button" disabled={busy} onClick={() => openModal('assign', ticket.id)}>{t('Manage assignment', 'จัดการผู้รับงาน')}</button>}
+        {ticket.report && <button className={primary} type="button" disabled={busy} onClick={() => void act(ticket.id, { type: 'dismissReport' })}>{t('Clear report', 'ปิดรายงาน')}</button>}
+        {live && !ticket.report && <button className={primary} type="button" disabled={busy} onClick={() => openModal('assign', ticket.id)}>{t('Manage assignment', 'จัดการผู้รับงาน')}</button>}
         {live && <button className={secondary} type="button" disabled={busy} onClick={() => openModal('cancel', ticket.id)}>{t('Cancel request', 'ยกเลิกคำขอ')}</button>}
       </>}
       {report && <button className={secondary} type="button" disabled={busy} onClick={() => openModal('report', ticket.id)}><Icon name="flag" size={16}/>{t('Report request', 'รายงานคำขอ')}</button>}
+      {detailLink}
     </>
-    return <TicketCard key={ticket.id} ticket={ticket} lang={lang} actions={live || (user.role === 'admin' && ticket.report) ? actions : null} />
+    const letterLink = user.role === 'staff' && ticket.status === 'Completed' && ticket.history.some(({ type }) => type === 'approve')
+      ? <a className={secondary} href={portalHref('staff', 'completed') + '/' + ticket.id}>
+        <Icon name="file" size={16}/>{t('View letter', 'ดูจดหมาย')}
+      </a> : null
+    return <TicketCard key={ticket.id} ticket={ticket} lang={lang}
+      actions={live || (user.role === 'admin' && ticket.report) ? actions : <>{detailLink}{letterLink}</>} />
   }
 
   function empty(en: string, th: string) {
-    return <p className={`${surface} p-5 text-sm text-muted`}>{t(en, th)}</p>
+    return <p className="empty-state"><Icon name="briefcase" size={18}/>{t(en, th)}</p>
   }
 
-  return <div className="min-h-screen">
-    <header className="border-b border-line bg-white">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6 lg:px-8">
-        <div className="flex min-w-0 items-center gap-3">
-          <Crest className="size-11 sm:size-12"/>
-          <div>
-            <p className="text-xl font-extrabold tracking-tight text-navy">KBU TechCare</p>
-            <p className="text-sm text-muted">{t('DTI Student Digital Service Desk', 'ศูนย์บริการดิจิทัลโดยนักศึกษา DTI')}</p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {user && <Pill>{tr(lang, ...roles[user.role])}</Pill>}
+  function ticketGrid(items: Ticket[], en: string, th: string) {
+    return items.length ? <div className="grid gap-4 md:grid-cols-2">{items.map((ticket) => card(ticket))}</div> : empty(en, th)
+  }
+
+  const brand = <div className="brand">
+    <Crest className="size-10"/>
+    <div>
+      <p className="brand-name">KBU TechCare</p>
+      <p className="brand-description">{t('DTI Student Digital Service Desk', 'ศูนย์บริการดิจิทัลโดยนักศึกษา DTI')}</p>
+    </div>
+  </div>
+
+  const accountProfilePage = user?.role === 'staff' ? 'profile' : 'portfolio'
+  const accountCard = user && <>
+    {workspace?.profile?.photoVersion
+      ? <ProfilePhoto name={user.name} src={profilePhotoUrl(workspace.profile.photoVersion)} className="workspace-account-icon" />
+      : <span className="workspace-account-icon"><Icon name="user"/></span>}
+    <div className="min-w-0">
+      <p>{user.name}</p>
+      <p>{user.department}</p>
+    </div>
+  </>
+
+  const banner = noticeText && !((modalTicket || editingProfile) && notice?.error) &&
+    <p role={notice?.error ? 'alert' : 'status'} className={`notice rounded-lg p-3 text-sm font-semibold ${notice?.error ? 'bg-rose-50 text-danger' : 'bg-green-100 text-green-800'}`}>{noticeText}</p>
+
+  return <div className={user ? 'workspace-shell' : 'public-shell'}>
+    {authOperation && <p role="status" className="sr-only">
+      {authOperation === 'sign-in' ? t('Signing in…', 'กำลังเข้าสู่ระบบ…') : t('Signing out…', 'กำลังออกจากระบบ…')}
+    </p>}
+    {user && portal && <aside className="workspace-sidebar">
+      {brand}
+      <nav className="workspace-navigation" aria-label={t('Workspace navigation', 'เมนูพื้นที่ทำงาน')}>
+        {portal.pages.map(({ id, icon, label }) => <a href={portalHref(user.role, id)} key={id} aria-current={id === page?.id ? 'page' : undefined}>
+          <Icon name={icon} size={17}/>{t(...label)}
+        </a>)}
+      </nav>
+      {user.role === 'admin' ? <div className="workspace-account">{accountCard}</div>
+        : <a className="workspace-account workspace-account-link" href={portalHref(user.role, accountProfilePage)}
+          aria-label={t('Open your profile', 'เปิดโปรไฟล์ของคุณ')} aria-current={page?.id === accountProfilePage ? 'page' : undefined}>
+          {accountCard}
+          <Icon name="chevron" size={16} className="ms-auto text-muted"/>
+        </a>}
+    </aside>}
+    <header className="topbar">
+      <div className="topbar-inner">
+        {user ? <Pill tone="brand">{tr(lang, ...roles[user.role])}</Pill> : brand}
+        <div className="topbar-controls">
           <button type="button" className={secondary} aria-label={t('Switch to Thai', 'เปลี่ยนเป็นภาษาอังกฤษ')} onClick={() => setLang(lang === 'en' ? 'th' : 'en')}>
             <Icon name="globe" size={17}/>{lang === 'en' ? 'ไทย' : 'EN'}
           </button>
@@ -572,50 +933,103 @@ export default function App() {
             <button type="button" className={secondary} onClick={() => void toggleFullscreen()}>
               {fullscreen ? t('Exit full screen', 'ออกจากโหมดเต็มจอ') : t('Full screen', 'เต็มหน้าจอ')}
             </button>}
-          {user && <button type="button" className={secondary} disabled={busy} onClick={() => {
-            void mutate(async () => { await request('logout', {}); setModal(null); setCategory(-1); setFilter('all'); return null })
-          }}>{t('Sign out', 'ออกจากระบบ')}</button>}
+          {user && <button type="button" className={secondary} disabled={busy} onClick={() => void signOut()}>
+            {authOperation === 'sign-out' ? <>{spinner}{t('Signing out…', 'กำลังออกจากระบบ…')}</> : t('Sign out', 'ออกจากระบบ')}
+          </button>}
         </div>
       </div>
     </header>
-    <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-      {noticeText && !(modalTicket && notice?.error) && <p role={notice?.error ? 'alert' : 'status'} className={`mb-4 rounded-xl p-3 text-sm font-semibold ${notice?.error ? 'bg-[#fce7ed] text-brand-red' : 'bg-[#e7f5ee] text-[#205e44]'}`}>{noticeText}</p>}
-      {workspace === undefined && <p role="status" className="text-sm text-muted">{t('Loading KBU TechCare…', 'กำลังโหลด KBU TechCare…')}</p>}
-      {workspace === null && <SignIn lang={lang} busy={busy} onSubmit={(email, password) => {
-        void mutate(() => request<Workspace>('login', { email, password }))
-      }} />}
-      {user && <div className="mb-6 flex flex-wrap items-end justify-between gap-3 border-b border-line pb-4">
-        <div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-navy">{tr(lang, ...roles[user.role])}</h1>
-          <p className="mt-1 text-sm text-muted">{user.name} · {user.department}</p>
+    <main className={user ? 'workspace-main' : 'public-main'}>
+      {user && banner}
+      {workspace === undefined && <p role="status" className="mx-auto mt-8 flex max-w-md items-center gap-3 rounded-xl border border-line bg-white p-5 text-sm font-semibold text-muted">
+        {spinner}{t('Checking your session…', 'กำลังตรวจสอบเซสชัน…')}
+      </p>}
+      {workspace === null && <SignIn lang={lang} busy={authOperation === 'sign-in'} notice={banner} onSubmit={(email, password) => void signIn(email, password)} />}
+      {user && page && <>
+        <section className={page.id === 'portfolio' ? 'sr-only' : 'workspace-intro mb-6'} aria-labelledby="workspace-title">
+          <div>
+            <h1 id="workspace-title" ref={pageHeading} tabIndex={-1} className="font-display [overflow-wrap:anywhere]">
+              {projectId ? t('Project details', 'รายละเอียดโครงการ') : t(...page.label)}
+            </h1>
+            {!detailId && <p>{t(...page.description)}</p>}
+          </div>
+          {pageAction && <a className={primary} href={portalHref(user.role, pageAction.id)}>
+            <Icon name={pageAction.icon} size={17}/>{t(...pageAction.label)}
+          </a>}
+        </section>
+        {overview && <dl className="workspace-stats">
+          {stats.map(([icon, label, count]) => <div className="workspace-stat" key={icon}>
+            <div className="workspace-stat-icon"><Icon name={icon} size={19}/></div>
+            <div>
+              <dt>{label}</dt>
+              <dd>{count}</dd>
+            </div>
+          </div>)}
+        </dl>}
+      </>}
+      {user && page && projectId && <div className="max-w-3xl space-y-4">
+        <a className={secondary} href={portalHref(user.role, page.id)}>
+          <Icon name="left" size={16}/>{t(...page.label)}
+        </a>
+        {project ? card(project, false) : empty('This project is unavailable to your account.', 'บัญชีของคุณไม่สามารถดูโครงการนี้ได้')}
+      </div>}
+      {user?.role === 'staff' && <>
+        <div hidden={page?.id !== 'new-request'} className="max-w-3xl">
+          <RequestForm key={user.id} lang={lang} user={user} busy={busy} onPublish={async (input) => {
+            const published = await mutate(() => request<Workspace>('requests', input), t('Request published.', 'เผยแพร่คำขอแล้ว'))
+            if (published) window.location.hash = portalHref('staff', 'my-requests')
+            return published
+          }} />
         </div>
-        <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted"><Icon name="pin" size={16}/>{t('Pattanakarn & Romklao', 'พัฒนาการและร่มเกล้า')}</span>
-      </div>}
-      {user?.role === 'staff' && <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-        <RequestForm key={user.id} lang={lang} user={user} busy={busy} onPublish={(input) =>
-          mutate(() => request<Workspace>('requests', input), t('Request published.', 'เผยแพร่คำขอแล้ว'))} />
-        <section className="min-w-0 space-y-4" aria-labelledby="staff-requests">
+        {overview && <section className="space-y-4" aria-labelledby="requester-overview-list">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="staff-requests" className="text-xl font-extrabold text-navy">{t('My requests', 'คำขอของฉัน')}</h2>
-            {needsReview > 0 && <Pill tone="bg-[#fff2d1] text-[#71460c] ring-[#f0d698]">{needsReview} {t('awaiting review', 'รอตรวจรับ')}</Pill>}
+            <h2 id="requester-overview-list" className="text-xl font-bold">{reviews.length
+              ? t('Ready for your review', 'งานพร้อมให้ตรวจรับ')
+              : t('Recent requests', 'คำขอล่าสุด')}</h2>
+            <a className={secondary} href={portalHref('staff', reviews.length ? 'pending-reviews' : 'my-requests')}>
+              {reviews.length ? t('See pending reviews', 'ดูงานรอตรวจรับ') : t('View my requests', 'ดูคำขอของฉัน')}
+            </a>
           </div>
-          {tickets.length ? tickets.map(card) : empty('Your published requests will appear here.', 'คำขอที่เผยแพร่จะแสดงที่นี่')}
-        </section>
-      </div>}
+          {ticketGrid((reviews.length ? reviews : tickets).slice(0, 3), 'Your published requests will appear here.', 'คำขอที่เผยแพร่จะแสดงที่นี่')}
+        </section>}
+        {page?.id === 'my-requests' && !projectId &&
+          ticketGrid(tickets, 'Your published requests will appear here.', 'คำขอที่เผยแพร่จะแสดงที่นี่')}
+        {page?.id === 'pending-reviews' && !projectId &&
+          ticketGrid(reviews, 'There is no work awaiting your review.', 'ไม่มีงานที่รอตรวจรับ')}
+        {page?.id === 'completed' && !letterId &&
+          ticketGrid(completed, 'Your approved requests will appear here.', 'คำขอที่อนุมัติแล้วจะแสดงที่นี่')}
+      </>}
       {user?.role === 'student' && <div className="space-y-6">
-        <section className="space-y-4" aria-labelledby="student-tasks">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 id="student-tasks" className="mr-auto text-xl font-extrabold text-navy">{t('My active tasks', 'งานที่กำลังดำเนินการ')}</h2>
-            <Pill>{active.length} / {activeLimit} {t('active slots', 'งานที่รับได้')}</Pill>
-            {revisionCount > 0 && <Pill tone="bg-[#fff2d1] text-[#71460c] ring-[#f0d698]">{revisionCount} {t('need changes', 'ต้องแก้ไข')}</Pill>}
+        {Boolean(notifications?.unread) && notifications && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3.5">
+          <div role="status" aria-atomic="true">
+            <p className="font-bold text-blue-900">{notifications.unread === 1
+              ? t('New campus request', 'มีคำขอใหม่')
+              : t(notifications.unread + ' new campus requests', 'มีคำขอใหม่ ' + notifications.unread + ' รายการ')}</p>
+            <p className="mt-1 text-sm text-muted">{t('Check the open requests to see what you can work on.', 'ดูคำขอที่เปิดรับงานเพื่อเลือกงานของคุณ')}</p>
           </div>
-          {active.length ? <div className="grid gap-4 md:grid-cols-2">{active.map(card)}</div>
-            : empty('Accept an open campus request to get started.', 'รับคำขอที่เปิดอยู่เพื่อเริ่มงาน')}
-        </section>
-        <section className="space-y-4" aria-labelledby="open-tickets">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <h2 id="open-tickets" className="text-xl font-extrabold text-navy">{t('Open campus requests', 'คำขอที่เปิดรับงาน')}</h2>
-            <label className="block space-y-1 text-sm font-semibold text-muted">
+          <div className="flex flex-wrap gap-2">
+            <a className={primary} href={portalHref('student', 'marketplace')} onClick={() => { setCategory(-1); setProjectQuery('') }}>{t('View open requests', 'ดูคำขอที่เปิดอยู่')}</a>
+            <button type="button" className={secondary} disabled={busy} onClick={() => {
+              void mutate(() => request<Workspace>('notifications/read', { through: notifications.through }),
+                t('Notifications marked as read.', 'ทำเครื่องหมายว่าอ่านแล้ว'))
+            }}>{t('Mark as read', 'ทำเครื่องหมายว่าอ่านแล้ว')}</button>
+          </div>
+        </div>}
+        {(overview || (page?.id === 'my-projects' && !projectId)) && <section className="space-y-4" aria-labelledby="student-tasks">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 id="student-tasks" className="mr-auto text-xl font-bold">{t('Active projects', 'งานที่กำลังดำเนินการ')}</h2>
+            <Pill>{active.length} / {activeLimit} {t('active slots', 'งานที่รับได้')}</Pill>
+            {revisionCount > 0 && <Pill tone="warning">{revisionCount} {t('need changes', 'ต้องแก้ไข')}</Pill>}
+          </div>
+          {ticketGrid(active, 'Accept an open campus request to get started.', 'รับคำขอที่เปิดอยู่เพื่อเริ่มงาน')}
+        </section>}
+        {page?.id === 'marketplace' && !projectId && <div className="space-y-4">
+          <div className="flex flex-wrap gap-3">
+            <label className="block min-w-48 space-y-1 text-sm font-semibold text-muted">
+              {t('Search projects', 'ค้นหาโครงการ')}
+              <input className={field} type="search" value={projectQuery} onChange={(event) => setProjectQuery(event.target.value)} />
+            </label>
+            <label className="block max-w-xs space-y-1 text-sm font-semibold text-muted">
               {t('Filter by category', 'กรองตามหมวดหมู่')}
               <select className={field} value={category} onChange={(event) => setCategory(Number(event.target.value))}>
                 <option value={-1}>{t('All categories', 'ทุกหมวดหมู่')}</option>
@@ -623,31 +1037,88 @@ export default function App() {
               </select>
             </label>
           </div>
-          {openTickets.some((item) => category === -1 || item.category === category)
-            ? <div className="grid gap-4 md:grid-cols-2">{openTickets.filter((item) => category === -1 || item.category === category).map(card)}</div>
-            : empty('No open requests in this category.', 'ไม่มีคำขอที่เปิดรับในหมวดหมู่นี้')}
-        </section>
-        {past.length > 0 && <section className="space-y-4" aria-labelledby="past-tasks">
-          <h2 id="past-tasks" className="text-xl font-extrabold text-navy">{t('Past tasks', 'งานที่ผ่านมา')}</h2>
-          <div className="grid gap-4 md:grid-cols-2">{past.map(card)}</div>
+          {ticketGrid(marketplace, 'No open requests match these filters.', 'ไม่มีคำขอที่เปิดรับตรงกับตัวกรอง')}
+        </div>}
+        {page?.id === 'my-projects' && !projectId && <section className="space-y-4" aria-labelledby="past-tasks">
+          <h2 id="past-tasks" className="text-xl font-bold">{t('Past projects', 'งานที่ผ่านมา')}</h2>
+          {ticketGrid(past, 'Past assignments will appear here.', 'งานที่ผ่านมาจะแสดงที่นี่')}
         </section>}
       </div>}
-      {user?.role === 'admin' && <section className="space-y-4" aria-labelledby="admin-queue">
-        <h2 id="admin-queue" className="text-xl font-extrabold text-navy">{t('Request queue', 'รายการคำขอ')}</h2>
-        <div className="flex flex-wrap gap-2" aria-label={t('Queue filter', 'ตัวกรองคำขอ')}>
+      {user?.role === 'admin' && overview && <section className="space-y-4" aria-labelledby="admin-attention">
+        <div className={`${surface} p-5`}>
+          <h2 className="text-xl font-bold">{t('Project status distribution', 'ภาพรวมสถานะโครงการ')}</h2>
+          <dl className="project-distribution">
+            {(Object.entries(statuses) as [Status, (typeof statuses)[Status]][]).map(([status, [en, th, tone]]) => {
+              const count = tickets.filter((ticket) => ticket.status === status).length
+              return <div key={status}>
+                <dt><Pill tone={tone}>{t(en, th)}</Pill></dt>
+                <dd>
+                  <span className="project-distribution-track" aria-hidden="true">
+                    <span style={{ width: (tickets.length ? 100 * count / tickets.length : 0) + '%' }}></span>
+                  </span>
+                  <span>{count}</span>
+                </dd>
+              </div>
+            })}
+          </dl>
+        </div>
+        <h2 id="admin-attention" className="text-xl font-bold">{t('Needs attention', 'คำขอที่ต้องติดตาม')}</h2>
+        {ticketGrid(tickets.filter((ticket) => ticket.report || overdue(ticket)).slice(0, 4),
+          'There are no overdue or reported requests.', 'ไม่มีคำขอที่เกินกำหนดหรือถูกรายงาน')}
+      </section>}
+      {user?.role === 'admin' && page?.id === 'project-management' && !projectId && <div className="space-y-4">
+        <label className="block max-w-md space-y-1 text-sm font-semibold text-muted">
+          {t('Search projects', 'ค้นหาโครงการ')}
+          <input className={field} type="search" value={projectQuery} onChange={(event) => setProjectQuery(event.target.value)} />
+        </label>
+        <div className="flex flex-wrap gap-2" role="group" aria-label={t('Queue filter', 'ตัวกรองคำขอ')}>
           {([
             ['all', t('All requests', 'คำขอทั้งหมด'), tickets.length],
             ['overdue', t('Overdue', 'เกินกำหนด'), overdueCount],
             ['reported', t('Reported', 'ถูกรายงาน'), reportCount],
           ] as const).map(([value, label, count]) => <button key={value} type="button" aria-pressed={filter === value}
-            className={filter === value ? navyButton : secondary} onClick={() => setFilter(value)}>{label} ({count})</button>)}
+            className={filter === value ? selected : secondary} onClick={() => setFilter(value)}>{label} ({count})</button>)}
         </div>
         {(() => {
-          const matching = tickets.filter((ticket) => filter === 'all' || (filter === 'overdue' ? overdue(ticket) : ticket.report))
-          return matching.length ? <div className="grid gap-4 md:grid-cols-2">{matching.map(card)}</div>
-            : empty('No requests match this filter.', 'ไม่มีคำขอที่ตรงกับตัวกรองนี้')
+          const matching = tickets.filter((ticket) => matchesProject(ticket) && (filter === 'all' || (filter === 'overdue' ? overdue(ticket) : ticket.report)))
+          if (!matching.length) return empty('No requests match this filter.', 'ไม่มีคำขอที่ตรงกับตัวกรองนี้')
+          return <div className={`${surface} overflow-auto`}>
+            <table className="portal-table">
+              <thead><tr>
+                <th scope="col">{t('Project', 'โครงการ')}</th><th scope="col">{t('Requester', 'ผู้ขอรับบริการ')}</th>
+                <th scope="col">{t('Assigned student', 'นักศึกษาที่รับงาน')}</th><th scope="col">{t('Status', 'สถานะ')}</th>
+                <th scope="col">{t('Due date', 'กำหนดส่ง')}</th>
+              </tr></thead>
+              <tbody>{matching.map((ticket) => {
+                const [en, th, tone] = statuses[ticket.status]
+                return <tr key={ticket.id}>
+                  <th scope="row">
+                    <a className="text-brand-text underline [overflow-wrap:anywhere]" href={portalHref('admin', 'project-management') + '/' + ticket.id}>{ticket.title}</a>
+                  </th>
+                  <td>{ticket.requester}</td><td>{ticket.assignee ?? t('Unassigned', 'ยังไม่มอบหมาย')}</td>
+                  <td><Pill tone={tone}>{t(en, th)}</Pill></td>
+                  <td><time className="whitespace-nowrap" dateTime={ticket.due}>{dateLabel(ticket.due, lang)}</time></td>
+                </tr>
+              })}</tbody>
+            </table>
+          </div>
         })()}
-      </section>}
+      </div>}
+      {user?.role === 'admin' && page?.id === 'users' && <AccountDirectory accounts={workspace?.accounts ?? []} lang={lang} />}
+      {user && page && (page.id === 'portfolio' || page.id === 'profile' || page.id === 'letters' || letterId) &&
+        <Recognition key={page.id + (letterId ?? '')} view={page.id === 'portfolio' || page.id === 'profile' ? page.id : 'letters'}
+          user={user} profile={workspace?.profile} tickets={user.role === 'student' ? past : tickets}
+          active={active.length} lettersHref={portalHref(user.role, user.role === 'staff' ? 'completed' : 'letters')}
+          letterId={letterId} categoryLabel={(index) => categoryLabel(lang, index)} formatDate={(value) => dateLabel(value, lang)} t={t}
+          roleLabel={t(...roles[user.role])}
+          onEdit={(focus) => { setNotice(undefined); setEditingProfile(focus) }}
+          editor={editingProfile && user.role !== 'admin' && <ProfileEditor
+            user={user} profile={workspace?.profile} focus={editingProfile} lang={lang} busy={busy}
+            error={notice?.error ? noticeText : undefined}
+            onClose={() => { setEditingProfile(undefined); setNotice((previous) => previous?.error ? undefined : previous) }}
+            onSave={(profile) => mutate(() => request<Workspace>('profile', profile), t('Profile saved.', 'บันทึกโปรไฟล์แล้ว'))}
+          />}
+        />}
     </main>
     {workspace && modal && modalTicket && <ActionDialog
       key={modal.kind + modal.id} kind={modal.kind} ticket={modalTicket} lang={lang} busy={busy} students={workspace.students}

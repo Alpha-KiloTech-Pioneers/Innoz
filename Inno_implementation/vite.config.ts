@@ -5,10 +5,11 @@ import { defineConfig, type Plugin, type PreviewServer, type ViteDevServer } fro
 import { createApi } from './server/api.ts'
 
 function techCareApi(): Plugin {
-  const api = createApi()
   const attach = (server: ViteDevServer | PreviewServer) => {
+    const api = createApi()
+    server.httpServer?.once('close', api.close)
     server.middlewares.use((req, res, next) => {
-      if (req.url?.startsWith('/api/')) void api(req, res)
+      if (req.url?.startsWith('/api/')) void api.handle(req, res)
       else next()
     })
   }

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "installCommand": "npm ci",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/techcare.ts": { "maxDuration": 60 }
+  },
+  "rewrites": [
+    {
+      "source": "/api/:route(workspace|login|logout|requests|profile)",
+      "destination": "/api/techcare?route=:route"
+    },
+    {
+      "source": "/api/notifications/read",
+      "destination": "/api/techcare?route=notifications/read"
+    },
+    {
+      "source": "/api/profile/photo/:version",
+      "destination": "/api/techcare?route=profile/photo/:version"
+    },
+    {
+      "source": "/api/requests/:id/actions",
+      "destination": "/api/techcare?route=requests/:id/actions"
+    }
+  ]
+}

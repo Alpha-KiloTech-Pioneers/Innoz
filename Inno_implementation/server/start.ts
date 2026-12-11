@@ -27,7 +27,7 @@ const server = createServer(async (req, res) => {
     res.setHeader('X-Frame-Options', 'DENY')
     res.setHeader('Referrer-Policy', 'same-origin')
     if (path.startsWith('/api/')) {
-      await api(req, res)
+      await api.handle(req, res)
       return
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -59,6 +59,7 @@ const server = createServer(async (req, res) => {
     if (!req.destroyed) console.error(error)
   }
 })
+server.once('close', api.close)
 
 const host = process.env.TECHCARE_HOST || '127.0.0.1'
 const port = Number(process.env.PORT || 8443)
