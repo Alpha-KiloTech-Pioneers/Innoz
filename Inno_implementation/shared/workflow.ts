@@ -21,6 +21,7 @@ export const campusDate = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'As
 
 export type User = { id: string; name: string; role: Role; department: string }
 export type Student = Pick<User, 'id' | 'name'>
+export type PortalProfile = { bio: string; skills: string[]; available: boolean }
 
 export type NewRequest = {
   title: string
@@ -56,4 +57,11 @@ export type Ticket = Omit<NewRequest, 'integrity'> & {
   history: TimelineEvent[]
 }
 
-export type Workspace = { user: User; tickets: Ticket[]; students: Student[] }
+export type Workspace = {
+  user: User
+  tickets: Ticket[]
+  students: Student[]
+  notifications?: { unread: number; through: number }
+  profile?: PortalProfile
+  accounts?: User[]
+}

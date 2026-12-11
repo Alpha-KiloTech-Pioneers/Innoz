@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { createAccount, dataDirectory, isEmail, normalizeEmail } from './accounts.ts'
+import { accountStore, createAccount, isEmail, normalizeEmail } from './accounts.ts'
 import { roles, type Role } from '../shared/workflow.ts'
 
 const [role, address, name, department, ...extra] = process.argv.slice(2)
@@ -14,7 +14,7 @@ if (
 
 const password = randomBytes(18).toString('base64url')
 try {
-  await createAccount(dataDirectory(), address, {
+  await createAccount(accountStore(), address, {
     name: name.trim(),
     department: department.trim(),
     role: role as Role,

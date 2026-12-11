@@ -53,6 +53,32 @@ npm start
 
 For multiple devices, point all users at the same Node server. The server defaults to `127.0.0.1:8443`. Use `TECHCARE_HOST` and `PORT` to change where it listens. For an actual campus pilot, serve it through HTTPS with `TECHCARE_SECURE_COOKIES=1` and have the HTTPS proxy preserve the request host.
 
-Accounts and requests are stored in `.techcare/` by default. Set `TECHCARE_DATA_DIR` to an absolute path on a private, persistent volume for hosting and use that same value when creating accounts. Run one server instance against that directory and back it up. Requests survive restarts. Users sign in again after a restart.
+Accounts, requests, and sessions are stored in `.techcare/` by default. Set `TECHCARE_DATA_DIR` to an absolute path on a private, persistent volume for hosting and use that same value when creating accounts. Run one server instance against that directory and back it up.
+
+## Deploy with Vercel
+
+Deploy the full source repository. Vercel serves the React page and runs the Innoz API under the same URL. The API saves accounts, sessions, requests, and notifications as JSON files in a [private Vercel Blob store](https://vercel.com/docs/vercel-blob/private-storage).
+
+1. Set the Vercel **Root Directory** to `Inno_implementation` and select Node.js 22 or later.
+2. In Vercel **Storage**, create a **private** Blob store and connect it to the project with `BLOB_READ_WRITE_TOKEN` in the Production environment. Redeploy the full project so the API receives the token.
+3. To create accounts on the deployed store, set its `BLOB_READ_WRITE_TOKEN` in a private local terminal and run the `npm run account` commands in **Create individual accounts**. The commands write to Blob when the token is present. Use `npm run demo:accounts` with this token only for a protected test deployment because the demo passwords are shared.
+
+All three devices use the same Vercel URL. On a fresh store, create the accounts before signing in. A signed-out request to `/api/workspace` returns `401` with `{"error":"signIn"}`. A `503` with `{"error":"storageSetup"}` means the deployment needs its Blob token.
+
+Your local `.techcare/` folder holds the accounts and requests for local development. To bring existing records to the deployed app, upload the JSON files privately under `innoz/v1/` in the connected Blob store, preserving paths such as `innoz/v1/accounts/` and `innoz/v1/techcare-requests.json`. Exclude the temporary files, login attempt records, and session records.
+
+## Student notifications
+
+When a teacher or staff member publishes a request, students see a new-request alert in Innoz on the next workspace refresh. A student’s read status follows their account across devices.
+
+For email notifications while students are away from the app, verify a sender domain in Resend and set these server environment variables.
+
+| Variable | Value |
+| --- | --- |
+| `RESEND_API_KEY` | A Resend sending API key. Keep it in the host’s secrets settings. |
+| `TECHCARE_EMAIL_FROM` | A sender on your verified domain, such as `Innoz <innoz@updates.example.edu>`. |
+| `TECHCARE_PUBLIC_URL` | The deployed HTTPS address students open. |
+
+Provision student accounts with their actual email addresses. Students with accounts created before email notifications need to sign in once so Innoz can record their address. Local `@innoz.test` accounts can test the in-app alert. On Vercel, add these variables to the project’s server environment. The API saves pending emails with the requests and processes them in the background after a post.
 
 The React entry point is `src/main.tsx`, and the app is in `src/App.tsx`. The Node API is in `server/api.ts`. The built app needs the Node server for sign-in and shared requests.
