@@ -1,11 +1,23 @@
 import path from 'node:path'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin, type PreviewServer, type ViteDevServer } from 'vite'
+import { createApi } from './server/api.ts'
+
+function techCareApi(): Plugin {
+  const api = createApi()
+  const attach = (server: ViteDevServer | PreviewServer) => {
+    server.middlewares.use((req, res, next) => {
+      if (req.url?.startsWith('/api/')) void api(req, res)
+      else next()
+    })
+  }
+  return { name: 'techcare-api', configureServer: attach, configurePreviewServer: attach }
+}
 
 export default defineConfig({
   root: import.meta.dirname,
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), techCareApi()],
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, 'src'),
@@ -15,5 +27,8 @@ export default defineConfig({
     host: '127.0.0.1',
     port: Number(process.env.PORT || 8443),
     strictPort: true,
+    fs: {
+      deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.techcare/**', '**/techcare-*.json*'],
+    },
   },
 })
