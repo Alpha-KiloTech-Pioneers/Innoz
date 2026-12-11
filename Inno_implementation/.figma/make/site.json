@@ -1,0 +1,11 @@
+{
+  "title": "Innoz | KBU TechCare",
+  "description": "Connects KBU faculty and students with DTI students for campus tech support, rewarding completed tasks with verified credits, portfolios, and appreciation certificates.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
