@@ -5,7 +5,7 @@ import { blobStore, digest, fileStore, type JsonStore } from './storage.ts'
 
 type Account = User & { salt: string; passwordHash: string; email?: string }
 
-const scryptOptions = { N: 2 ** 15, r: 8, p: 3, maxmem: 64 * 1024 ** 2 }
+const scryptOptions = { N: 2 ** 14, r: 8, p: 1, maxmem: 64 * 1024 ** 2 }
 export const normalizeEmail = (email: string) => email.trim().toLowerCase()
 export const isEmail = (email: string) => email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
 
@@ -37,6 +37,44 @@ function deriveKey(password: string, salt: string) {
       else resolve(key)
     })
   })
+}
+
+export const demoAccounts = [
+  { role: 'admin', name: 'KBU TechCare Admin', department: 'DTI Department', email: 'admin@innoz.test', password: 'InnozAdm!3847' },
+  { role: 'staff', name: 'Ajarn Somchai', department: 'Faculty of Tourism', email: 'staff@innoz.test', password: 'InnozStf!6295' },
+  { role: 'staff', name: 'Dr. Siriporn Chaiya', department: 'Faculty of Business Administration', email: 'staff2@innoz.test', password: 'InnozStf!4813' },
+  { role: 'staff', name: 'Ajarn Narongrit Boonmee', department: 'Faculty of Communication Arts', email: 'staff3@innoz.test', password: 'InnozStf!7529' },
+  { role: 'staff', name: 'Khun Malee Rattana', department: 'Student Affairs Office', email: 'staff4@innoz.test', password: 'InnozStf!2964' },
+  { role: 'staff', name: 'Dr. Waraporn Srisai', department: 'Faculty of Liberal Arts', email: 'staff5@innoz.test', password: 'InnozStf!8341' },
+  { role: 'student', name: 'Nattapong Srisuk', department: 'Digital Technology & Innovation', email: 'student@innoz.test', password: 'InnozDti!9146' },
+  { role: 'student', name: 'Tanapat Wong', department: 'Digital Technology & Innovation', email: 'student2@innoz.test', password: 'InnozDti!4728' },
+  { role: 'student', name: 'Pimchanok Kaewta', department: 'Digital Technology & Innovation', email: 'student3@innoz.test', password: 'InnozDti!6392' },
+  { role: 'student', name: 'Kittipong Charoen', department: 'Digital Technology & Innovation', email: 'student4@innoz.test', password: 'InnozDti!5184' },
+  { role: 'student', name: 'Supawadee Phanit', department: 'Digital Technology & Innovation', email: 'student5@innoz.test', password: 'InnozDti!7935' },
+] as const
+
+let seededStore: JsonStore | undefined
+let seededPromise: Promise<void> | undefined
+
+export function ensureDemoAccounts(store: JsonStore): Promise<void> {
+  if (seededStore !== store || !seededPromise) {
+    seededStore = store
+    seededPromise = (async () => {
+      const existingKeys = new Set(await store.list('accounts'))
+      const missing = demoAccounts.filter(({ email }) => !existingKeys.has(accountKey(email)))
+      await Promise.all(missing.map(async ({ role, name, department, email, password }) => {
+        try {
+          await createAccount(store, email, { role, name, department }, password)
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+        }
+      }))
+    })().catch((error) => {
+      seededPromise = undefined
+      throw error
+    })
+  }
+  return seededPromise
 }
 
 export async function createAccount(

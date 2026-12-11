@@ -1,21 +1,19 @@
 import { ipAddress, waitUntil } from '@vercel/functions'
+import { ensureDemoAccounts } from '../server/accounts.ts'
 import { createApi } from '../server/api.ts'
-import { blobStore } from '../server/storage.ts'
+import { blobStore, fileStore, type JsonStore } from '../server/storage.ts'
 
+let store: JsonStore | undefined
 let app: ReturnType<typeof createApi> | undefined
 let nextMailCheck = 0
 
 export default {
   async fetch(request: Request) {
     const token = process.env.BLOB_READ_WRITE_TOKEN?.trim()
-    if (!token) {
-      return Response.json({ error: 'storageSetup' }, {
-        status: 503,
-        headers: { 'Cache-Control': 'private, no-store' },
-      })
-    }
+    store ??= token ? blobStore(token) : fileStore('/tmp/kbu-techcare')
+    app ??= createApi(store, true)
+    await ensureDemoAccounts(store)
 
-    app ??= createApi(blobStore(token), true)
     const url = new URL(request.url)
     const route = url.pathname === '/api/techcare'
       ? '/api/' + (url.searchParams.get('route') ?? '')

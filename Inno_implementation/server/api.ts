@@ -44,7 +44,9 @@ async function readBody(req: Request, sizeLimit = 16 * 1024): Promise<Record<str
   if (type !== 'application/json') throw new RequestError(415, 'invalid')
   const origin = req.headers.get('origin')
   const host = new URL(req.url).host
-  if (origin && origin !== 'https://' + host && origin !== 'http://' + host) {
+  const forwardedHost = req.headers.get('x-forwarded-host')?.split(',')[0]?.trim()
+  const allowedHosts = [host, forwardedHost].filter((value): value is string => Boolean(value))
+  if (origin && !allowedHosts.some((allowed) => origin === 'https://' + allowed || origin === 'http://' + allowed)) {
     throw new RequestError(403, 'forbidden')
   }
 
@@ -542,7 +544,7 @@ export function createApi(store: JsonStore = fileStore(dataDirectory()), serverl
       throw new RequestError(404, 'missing')
     } catch (error) {
       if (error instanceof RequestError) return reply(error.status, { error: error.code })
-      console.error('KBU TechCare request failed', error instanceof Error ? error.name : 'Unknown error')
+      console.error('KBU TechCare request failed', error instanceof Error ? `${error.name}: ${error.message}` : 'Unknown error')
       return reply(500, { error: 'server' })
     }
   }
