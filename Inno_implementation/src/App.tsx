@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent, ReactNode } from 'react'
+import type { ChangeEvent, FormEvent, ReactNode } from 'react'
 import Icon, { type IconName } from './Icon'
+import ProfilePhoto, { prepareProfilePhoto, profilePhotoFileLimit, profilePhotoTypes, profilePhotoUrl } from './ProfilePhoto'
 import Recognition from './Recognition'
 import {
-  activeLimit, campuses, campusDate, categoryNames, isClosed,
-  type Campus, type NewRequest, type PortalProfile, type RequestAction,
+  activeLimit, campuses, campusDate, categoryNames, isClosed, profileLabelLimit, withProfileIdentity,
+  type Campus, type NewRequest, type PortalProfile, type ProfileUpdate, type RequestAction,
   type Role, type Status, type Ticket, type TimelineEvent, type User, type Workspace,
 } from '../shared/workflow'
 
@@ -43,6 +44,9 @@ type ModalAction = 'deliver' | 'review' | 'cancel' | 'report' | 'assign'
 type Modal = { kind: ModalAction; id: string }
 type AdminFilter = 'all' | 'overdue' | 'reported'
 type Notice = { text: string; error: boolean }
+type AuthOperation = 'sign-in' | 'sign-out'
+
+const spinner = <span className="size-4 shrink-0 animate-spin rounded-full border-2 border-current border-r-transparent" aria-hidden="true" />
 
 const tr = (lang: Lang, en: string, th: string) => lang === 'th' ? th : en
 const campusLabel = (lang: Lang, campus: Campus) => tr(
@@ -137,6 +141,7 @@ const events: Record<TimelineEvent['type'], [string, string]> = {
 }
 
 const errors: Record<string, [string, string]> = {
+  photo: ['The photo could not be saved. Choose another image and try again.', 'บันทึกรูปโปรไฟล์ไม่ได้ โปรดเลือกรูปอื่นแล้วลองอีกครั้ง'],
   credentials: ['Check your email and password.', 'โปรดตรวจสอบอีเมลและรหัสผ่าน'],
   signIn: ['Your session ended. Sign in again to continue.', 'เซสชันสิ้นสุดแล้ว โปรดเข้าสู่ระบบอีกครั้ง'],
   forbidden: ['Your account cannot perform this action.', 'บัญชีของคุณไม่มีสิทธิ์ดำเนินการนี้'],
@@ -191,14 +196,20 @@ function SignIn({ lang, busy, notice, onSubmit }: {
   notice: ReactNode
   onSubmit: (email: string, password: string) => void
 }) {
+  const heading = useRef<HTMLHeadingElement>(null)
+
+  useEffect(() => {
+    window.scrollTo(0, 0)
+    heading.current?.focus({ preventScroll: true })
+  }, [])
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     onSubmit(String(form.get('email') ?? ''), String(form.get('password') ?? ''))
   }
 
-  return <>
-    <div className="sign-in-layout">
+  return <div className="sign-in-layout">
     <section className="sign-in-hero" aria-labelledby="campus-hero">
       <img src={campusPhoto} alt="" width={1280} height={960} />
       <div className="sign-in-hero-copy">
@@ -211,7 +222,9 @@ function SignIn({ lang, busy, notice, onSubmit }: {
     </section>
     <section className="sign-in-panel" aria-labelledby="sign-in-title">
       <div className="sign-in-form">
-        <h2 id="sign-in-title" className="font-display text-3xl leading-tight text-ink sm:text-4xl">{tr(lang, 'Sign in to KBU TechCare', 'เข้าสู่ระบบ KBU TechCare')}</h2>
+        <h2 id="sign-in-title" ref={heading} tabIndex={-1} className="font-display text-3xl leading-tight text-ink focus:outline-none sm:text-4xl">
+          {tr(lang, 'Sign in to KBU TechCare', 'เข้าสู่ระบบ KBU TechCare')}
+        </h2>
         <p className="mt-2 text-sm leading-relaxed text-muted">{tr(lang, 'Use the email and password provided by your coordinator.', 'ใช้อีเมลและรหัสผ่านที่ได้รับจากผู้ประสานงาน')}</p>
         {notice}
         <form className="mt-6 space-y-4" onSubmit={submit}>
@@ -223,35 +236,14 @@ function SignIn({ lang, busy, notice, onSubmit }: {
             {tr(lang, 'Password', 'รหัสผ่าน')}
             <input className={field} name="password" type="password" autoComplete="current-password" required maxLength={128} />
           </label>
-          <button className={`${primary} w-full`} disabled={busy}>{tr(lang, 'Sign in', 'เข้าสู่ระบบ')}<Icon name="chevron" size={16}/></button>
+          <button className={`${primary} w-full`} disabled={busy}>
+            {busy ? <>{spinner}{tr(lang, 'Signing in…', 'กำลังเข้าสู่ระบบ…')}</>
+              : <>{tr(lang, 'Sign in', 'เข้าสู่ระบบ')}<Icon name="chevron" size={16}/></>}
+          </button>
         </form>
       </div>
     </section>
-    </div>
-    <section className="public-guide" aria-labelledby="how-it-works">
-      <h2 id="how-it-works" className="font-display text-3xl">{tr(lang, 'How a campus request works', 'ขั้นตอนการขอรับบริการ')}</h2>
-      <ol className="public-steps">
-        {([
-          ['plus', 'Post a request', 'สร้างคำขอ', 'Describe the campus task and set a deadline.', 'อธิบายงานและกำหนดส่ง'],
-          ['briefcase', 'Accept a project', 'รับโครงการ', 'A Tech Student chooses a request from the Marketplace.', 'นักศึกษาเทคเลือกคำขอจากตลาดงาน'],
-          ['send', 'Submit work', 'ส่งงาน', 'The student sends a link or handover note for review.', 'นักศึกษาส่งลิงก์งานหรือบันทึกส่งมอบเพื่อตรวจรับ'],
-          ['award', 'Approve and recognize', 'อนุมัติและขอบคุณ', 'Approval records the contribution and issues an appreciation letter.', 'การอนุมัติจะบันทึกผลงานและออกจดหมายขอบคุณ'],
-        ] as const).map(([icon, title, titleTh, description, descriptionTh]) => <li key={icon} className={`${surface} p-4`}>
-          <Icon name={icon} size={22} className="text-brand-text" />
-          <h3 className="mt-3 font-semibold">{tr(lang, title, titleTh)}</h3>
-          <p className="mt-1 text-sm text-muted">{tr(lang, description, descriptionTh)}</p>
-        </li>)}
-      </ol>
-      <h2 className="mt-8 font-display text-3xl">{tr(lang, 'Campus support services', 'บริการสนับสนุนมหาวิทยาลัย')}</h2>
-      <ul className="public-steps">
-        {categories.map(({ icon, skills }, index) => <li key={icon} className={`${surface} p-4`}>
-          <Icon name={icon} size={22} className="text-brand-text" />
-          <h3 className="mt-3 font-semibold">{categoryLabel(lang, index)}</h3>
-          <p className="mt-1 text-sm text-muted">{skills.join(' · ')}</p>
-        </li>)}
-      </ul>
-    </section>
-  </>
+  </div>
 }
 
 function RequestForm({ lang, user, busy, onPublish }: {
@@ -416,33 +408,102 @@ function Dialog({ title, lang, onClose, children }: {
   </dialog>
 }
 
-function ProfileDialog({ user, profile, lang, busy, error, onClose, onSave }: {
+function ProfileEditor({ user, profile, focus, lang, busy, error, onClose, onSave }: {
   user: User
   profile?: PortalProfile
+  focus: 'details' | 'photo'
   lang: Lang
   busy: boolean
   error?: string
   onClose: () => void
-  onSave: (profile: PortalProfile) => Promise<boolean>
+  onSave: (profile: ProfileUpdate) => Promise<boolean>
 }) {
   const t = (en: string, th: string) => tr(lang, en, th)
-  const [skillError, setSkillError] = useState(false)
+  const [formError, setFormError] = useState<'details' | 'skills'>()
+  const [photo, setPhoto] = useState<string | null>()
+  const [photoError, setPhotoError] = useState<'format' | 'invalid'>()
+  const [preparingPhoto, setPreparingPhoto] = useState(false)
+  const preview = photo === undefined ? profilePhotoUrl(profile?.photoVersion)
+    : photo ? 'data:image/jpeg;base64,' + photo : undefined
+
+  async function selectPhoto(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0]
+    event.currentTarget.value = ''
+    if (!file) return
+    if (!profilePhotoTypes.includes(file.type) || file.size > profilePhotoFileLimit) {
+      setPhotoError('format')
+      return
+    }
+    setPhotoError(undefined)
+    setPreparingPhoto(true)
+    try {
+      setPhoto(await prepareProfilePhoto(file))
+    } catch {
+      setPhotoError('invalid')
+    } finally {
+      setPreparingPhoto(false)
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (busy || preparingPhoto) return
     const form = new FormData(event.currentTarget)
+    const displayName = String(form.get('displayName') ?? '').trim()
+    const department = String(form.get('department') ?? '').trim()
     const skills = String(form.get('skills') ?? '').split(',').map((skill) => skill.trim()).filter(Boolean)
-    if (skills.length > 8 || skills.some((skill) => skill.length > 30)) {
-      setSkillError(true)
+    if (!displayName || !department) {
+      setFormError('details')
       return
     }
-    setSkillError(false)
-    if (await onSave({ bio: String(form.get('bio') ?? ''), skills, available: form.has('available') })) onClose()
+    if (skills.length > 8 || skills.some((skill) => skill.length > 30)) {
+      setFormError('skills')
+      return
+    }
+    setFormError(undefined)
+    if (await onSave({ displayName, department, bio: String(form.get('bio') ?? ''), skills, available: form.has('available'), photo })) onClose()
   }
 
-  return <Dialog title={t('Edit profile', 'แก้ไขโปรไฟล์')} lang={lang} onClose={onClose}>
-    <form className="space-y-4" onSubmit={submit}>
-      <p className="text-sm font-semibold">{user.name} · {user.department}</p>
+  const validationMessage = formError === 'details'
+    ? t('Enter your display name and department.', 'กรอกชื่อที่แสดงและชื่อหน่วยงาน')
+    : formError === 'skills'
+      ? t('Enter up to 8 skills, each no longer than 30 characters.', 'กรอกทักษะได้สูงสุด 8 รายการ แต่ละรายการไม่เกิน 30 ตัวอักษร')
+      : error
+
+  return <form className="space-y-4" aria-labelledby="profile-information" onSubmit={submit}>
+      <div className="flex flex-wrap items-start gap-4 rounded-xl border border-line bg-surface-muted p-3">
+        <ProfilePhoto name={user.name} src={preview}
+          className="grid size-16 shrink-0 place-items-center rounded-full bg-brand-soft text-lg font-bold text-brand-text" />
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <label htmlFor="profile-photo" className="block text-sm font-semibold">{t('Profile photo', 'รูปโปรไฟล์')}</label>
+          <input id="profile-photo" type="file" accept={profilePhotoTypes.join(',')} onChange={selectPhoto}
+            aria-describedby="profile-photo-hint" disabled={preparingPhoto || busy} autoFocus={focus === 'photo'}
+            className="block w-full text-sm text-muted file:mr-2 file:rounded-lg file:border file:border-line file:bg-white file:px-3 file:py-2 file:font-semibold file:text-ink" />
+          <p id="profile-photo-hint" className="text-xs text-muted">{t('JPEG, PNG, or WebP up to 10 MB.', 'ไฟล์ JPEG, PNG หรือ WebP ขนาดไม่เกิน 10 MB')}</p>
+          {preview && <button type="button" className="min-h-11 text-sm font-semibold text-brand-text underline"
+            disabled={preparingPhoto || busy} onClick={() => { setPhoto(null); setPhotoError(undefined) }}>
+            {t('Remove photo', 'ลบรูปโปรไฟล์')}
+          </button>}
+          {preparingPhoto && <p role="status" className="text-sm text-muted">{t('Preparing photo…', 'กำลังเตรียมรูปโปรไฟล์…')}</p>}
+          {photoError && <p role="alert" className="text-sm text-danger">{photoError === 'format'
+            ? t('Choose a JPEG, PNG, or WebP photo under 10 MB.', 'เลือกรูป JPEG, PNG หรือ WebP ขนาดไม่เกิน 10 MB')
+            : t('This image could not be opened. Try a different photo.', 'เปิดรูปนี้ไม่ได้ โปรดเลือกรูปอื่น')}</p>}
+        </div>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="block space-y-1.5 text-sm font-semibold">
+          {t('Display name', 'ชื่อที่แสดง')}
+          <input className={field} name="displayName" autoComplete="name" maxLength={profileLabelLimit}
+            defaultValue={user.name} required autoFocus={focus === 'details'} />
+        </label>
+        <label className="block space-y-1.5 text-sm font-semibold">
+          {t('Department or faculty', 'หน่วยงานหรือคณะ')}
+          <input className={field} name="department" maxLength={profileLabelLimit} defaultValue={user.department} required />
+        </label>
+      </div>
+      {user.role === 'staff' && <p className="text-sm text-muted">
+        {t('Your display name and department appear on new requests you publish.', 'ชื่อที่แสดงและหน่วยงานจะปรากฏบนคำขอใหม่ที่คุณเผยแพร่')}
+      </p>}
       <label className="block space-y-1.5 text-sm font-semibold">
         {t('About you', 'เกี่ยวกับคุณ')}
         <textarea className={field} name="bio" rows={4} maxLength={400} defaultValue={profile?.bio} />
@@ -451,7 +512,7 @@ function ProfileDialog({ user, profile, lang, busy, error, onClose, onSave }: {
         <div className="space-y-1.5 text-sm">
           <label className="font-semibold" htmlFor="profile-skills">{t('Skills', 'ทักษะ')}</label>
           <input className={field} id="profile-skills" name="skills" defaultValue={profile?.skills.join(', ')} maxLength={254}
-            aria-describedby="profile-skill-hint" aria-invalid={skillError} />
+            aria-describedby="profile-skill-hint" aria-invalid={formError === 'skills'} />
           <span id="profile-skill-hint" className="block font-normal text-muted">{t('Separate up to 8 skills with commas.', 'ใช้เครื่องหมายจุลภาคคั่นทักษะได้สูงสุด 8 รายการ')}</span>
         </div>
         <label className="flex min-h-11 items-center gap-2 text-sm font-semibold">
@@ -459,12 +520,13 @@ function ProfileDialog({ user, profile, lang, busy, error, onClose, onSave }: {
           {t('Open to collaboration', 'พร้อมร่วมงาน')}
         </label>
       </>}
-      {(skillError || error) && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-danger">
-        {skillError ? t('Enter up to 8 skills, each no longer than 30 characters.', 'กรอกทักษะได้สูงสุด 8 รายการ แต่ละรายการไม่เกิน 30 ตัวอักษร') : error}
-      </p>}
-      <button className={primary} disabled={busy}>{t('Save profile', 'บันทึกโปรไฟล์')}</button>
-    </form>
-  </Dialog>
+      {validationMessage && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-danger">{validationMessage}</p>}
+      {busy && <p role="status" className="text-sm text-muted">{t('Saving profile…', 'กำลังบันทึกโปรไฟล์…')}</p>}
+      <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-4">
+        <button type="button" className={secondary} onClick={onClose} disabled={busy}>{t('Cancel', 'ยกเลิก')}</button>
+        <button className={primary} disabled={busy || preparingPhoto}>{t('Save changes', 'บันทึกการเปลี่ยนแปลง')}</button>
+      </div>
+  </form>
 }
 
 const dialogTitles: Record<ModalAction, [string, string]> = {
@@ -579,8 +641,9 @@ export default function App() {
   const [workspace, setWorkspace] = useState<Workspace | null>()
   const [notice, setNotice] = useState<Notice>()
   const [busy, setBusy] = useState(false)
+  const [authOperation, setAuthOperation] = useState<AuthOperation>()
   const [modal, setModal] = useState<Modal | null>(null)
-  const [editingProfile, setEditingProfile] = useState(false)
+  const [editingProfile, setEditingProfile] = useState<'details' | 'photo'>()
   const [category, setCategory] = useState(-1)
   const [projectQuery, setProjectQuery] = useState('')
   const [filter, setFilter] = useState<AdminFilter>('all')
@@ -589,7 +652,8 @@ export default function App() {
   const updating = useRef(false)
   const polling = useRef<AbortController | null>(null)
   const t = (en: string, th: string) => tr(lang, en, th)
-  const user = workspace?.user
+  const account = workspace?.user
+  const user = account && withProfileIdentity(account, workspace.profile)
   const tickets = workspace?.tickets ?? []
   const notifications = workspace?.notifications
   const modalTicket = modal ? tickets.find(({ id }) => id === modal.id) : undefined
@@ -609,6 +673,9 @@ export default function App() {
     ? portal?.pages.find(({ id }) => id === overviewAction) : undefined
 
   useEffect(() => { document.documentElement.lang = lang }, [lang])
+  useEffect(() => {
+    if (page?.id !== 'profile' && page?.id !== 'portfolio') setEditingProfile(undefined)
+  }, [page?.id])
   useEffect(() => {
     const sync = () => setHash(window.location.hash)
     window.addEventListener('hashchange', sync)
@@ -676,13 +743,43 @@ export default function App() {
       if (code === 'signIn') {
         setWorkspace(null)
         setModal(null)
-        setEditingProfile(false)
+        setEditingProfile(undefined)
       }
       setNotice({ text: code, error: true })
       return false
     } finally {
       updating.current = false
       setBusy(false)
+    }
+  }
+
+  async function signIn(email: string, password: string) {
+    if (updating.current) return
+    setAuthOperation('sign-in')
+    try {
+      await mutate(() => request<Workspace>('login', { email, password }))
+    } finally {
+      setAuthOperation(undefined)
+    }
+  }
+
+  async function signOut() {
+    if (updating.current) return
+    setAuthOperation('sign-out')
+    try {
+      await mutate(async () => {
+        await request('logout', {})
+        setModal(null)
+        setEditingProfile(undefined)
+        setCategory(-1)
+        setProjectQuery('')
+        setFilter('all')
+        window.history.replaceState(null, '', window.location.pathname + window.location.search)
+        setHash('')
+        return null
+      })
+    } finally {
+      setAuthOperation(undefined)
     }
   }
 
@@ -793,10 +890,24 @@ export default function App() {
     </div>
   </div>
 
+  const accountProfilePage = user?.role === 'staff' ? 'profile' : 'portfolio'
+  const accountCard = user && <>
+    {workspace?.profile?.photoVersion
+      ? <ProfilePhoto name={user.name} src={profilePhotoUrl(workspace.profile.photoVersion)} className="workspace-account-icon" />
+      : <span className="workspace-account-icon"><Icon name="user"/></span>}
+    <div className="min-w-0">
+      <p>{user.name}</p>
+      <p>{user.department}</p>
+    </div>
+  </>
+
   const banner = noticeText && !((modalTicket || editingProfile) && notice?.error) &&
     <p role={notice?.error ? 'alert' : 'status'} className={`notice rounded-lg p-3 text-sm font-semibold ${notice?.error ? 'bg-rose-50 text-danger' : 'bg-green-100 text-green-800'}`}>{noticeText}</p>
 
   return <div className={user ? 'workspace-shell' : 'public-shell'}>
+    {authOperation && <p role="status" className="sr-only">
+      {authOperation === 'sign-in' ? t('Signing in…', 'กำลังเข้าสู่ระบบ…') : t('Signing out…', 'กำลังออกจากระบบ…')}
+    </p>}
     {user && portal && <aside className="workspace-sidebar">
       {brand}
       <nav className="workspace-navigation" aria-label={t('Workspace navigation', 'เมนูพื้นที่ทำงาน')}>
@@ -804,13 +915,12 @@ export default function App() {
           <Icon name={icon} size={17}/>{t(...label)}
         </a>)}
       </nav>
-      <div className="workspace-account">
-        <span className="workspace-account-icon"><Icon name="user"/></span>
-        <div>
-          <p>{user.name}</p>
-          <p>{user.department}</p>
-        </div>
-      </div>
+      {user.role === 'admin' ? <div className="workspace-account">{accountCard}</div>
+        : <a className="workspace-account workspace-account-link" href={portalHref(user.role, accountProfilePage)}
+          aria-label={t('Open your profile', 'เปิดโปรไฟล์ของคุณ')} aria-current={page?.id === accountProfilePage ? 'page' : undefined}>
+          {accountCard}
+          <Icon name="chevron" size={16} className="ms-auto text-muted"/>
+        </a>}
     </aside>}
     <header className="topbar">
       <div className="topbar-inner">
@@ -823,28 +933,18 @@ export default function App() {
             <button type="button" className={secondary} onClick={() => void toggleFullscreen()}>
               {fullscreen ? t('Exit full screen', 'ออกจากโหมดเต็มจอ') : t('Full screen', 'เต็มหน้าจอ')}
             </button>}
-          {user && <button type="button" className={secondary} disabled={busy} onClick={() => {
-            void mutate(async () => {
-              await request('logout', {})
-              setModal(null)
-              setEditingProfile(false)
-              setCategory(-1)
-              setProjectQuery('')
-              setFilter('all')
-              window.history.replaceState(null, '', window.location.pathname + window.location.search)
-              setHash('')
-              return null
-            })
-          }}>{t('Sign out', 'ออกจากระบบ')}</button>}
+          {user && <button type="button" className={secondary} disabled={busy} onClick={() => void signOut()}>
+            {authOperation === 'sign-out' ? <>{spinner}{t('Signing out…', 'กำลังออกจากระบบ…')}</> : t('Sign out', 'ออกจากระบบ')}
+          </button>}
         </div>
       </div>
     </header>
     <main className={user ? 'workspace-main' : 'public-main'}>
       {user && banner}
-      {workspace === undefined && <p role="status" className="text-sm text-muted">{t('Loading KBU TechCare…', 'กำลังโหลด KBU TechCare…')}</p>}
-      {workspace === null && <SignIn lang={lang} busy={busy} notice={banner} onSubmit={(email, password) => {
-        void mutate(() => request<Workspace>('login', { email, password }))
-      }} />}
+      {workspace === undefined && <p role="status" className="mx-auto mt-8 flex max-w-md items-center gap-3 rounded-xl border border-line bg-white p-5 text-sm font-semibold text-muted">
+        {spinner}{t('Checking your session…', 'กำลังตรวจสอบเซสชัน…')}
+      </p>}
+      {workspace === null && <SignIn lang={lang} busy={authOperation === 'sign-in'} notice={banner} onSubmit={(email, password) => void signIn(email, password)} />}
       {user && page && <>
         <section className={page.id === 'portfolio' ? 'sr-only' : 'workspace-intro mb-6'} aria-labelledby="workspace-title">
           <div>
@@ -1007,10 +1107,17 @@ export default function App() {
       {user?.role === 'admin' && page?.id === 'users' && <AccountDirectory accounts={workspace?.accounts ?? []} lang={lang} />}
       {user && page && (page.id === 'portfolio' || page.id === 'profile' || page.id === 'letters' || letterId) &&
         <Recognition key={page.id + (letterId ?? '')} view={page.id === 'portfolio' || page.id === 'profile' ? page.id : 'letters'}
-          user={user} profile={workspace?.profile} tickets={user.role === 'student' ? past : completed}
+          user={user} profile={workspace?.profile} tickets={user.role === 'student' ? past : tickets}
           active={active.length} lettersHref={portalHref(user.role, user.role === 'staff' ? 'completed' : 'letters')}
           letterId={letterId} categoryLabel={(index) => categoryLabel(lang, index)} formatDate={(value) => dateLabel(value, lang)} t={t}
-          onEdit={() => { setNotice(undefined); setEditingProfile(true) }}
+          roleLabel={t(...roles[user.role])}
+          onEdit={(focus) => { setNotice(undefined); setEditingProfile(focus) }}
+          editor={editingProfile && user.role !== 'admin' && <ProfileEditor
+            user={user} profile={workspace?.profile} focus={editingProfile} lang={lang} busy={busy}
+            error={notice?.error ? noticeText : undefined}
+            onClose={() => { setEditingProfile(undefined); setNotice((previous) => previous?.error ? undefined : previous) }}
+            onSave={(profile) => mutate(() => request<Workspace>('profile', profile), t('Profile saved.', 'บันทึกโปรไฟล์แล้ว'))}
+          />}
         />}
     </main>
     {workspace && modal && modalTicket && <ActionDialog
@@ -1018,11 +1125,6 @@ export default function App() {
       error={notice?.error ? noticeText : undefined}
       onClose={() => { setModal(null); setNotice((previous) => previous?.error ? undefined : previous) }}
       onAction={(action) => act(modal.id, action)}
-    />}
-    {editingProfile && user && user.role !== 'admin' && <ProfileDialog
-      user={user} profile={workspace?.profile} lang={lang} busy={busy} error={notice?.error ? noticeText : undefined}
-      onClose={() => { setEditingProfile(false); setNotice((previous) => previous?.error ? undefined : previous) }}
-      onSave={(profile) => mutate(() => request<Workspace>('profile', profile), t('Profile saved.', 'บันทึกโปรไฟล์แล้ว'))}
     />}
   </div>
 }

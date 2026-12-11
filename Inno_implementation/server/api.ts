@@ -4,6 +4,7 @@ import { Readable } from 'node:stream'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
   actionNames, activeLimit, campuses, campusDate, categoryNames, isClosed,
+  profileLabelLimit, profilePhotoBase64Limit, profilePhotoSize, withProfileIdentity,
   type Campus, type PortalProfile, type Ticket, type TimelineEvent, type User, type Workspace,
 } from '../shared/workflow.ts'
 import { authenticate, dataDirectory, isEmail, listStudentEmails, listUsers, normalizeEmail } from './accounts.ts'
@@ -11,6 +12,8 @@ import { mailConfiguration, sendRequestEmail, type RequestMail } from './mail.ts
 import { digest, fileStore, updateJson, type JsonStore } from './storage.ts'
 
 type StoredTicket = Ticket & { notificationId?: number; requestMail?: RequestMail }
+type ProfilePhoto = { version: string; content: string }
+type StoredProfile = Omit<PortalProfile, 'photoVersion'> & { photo?: ProfilePhoto }
 type Session = { user: User; expires: number }
 type LoginLimit = { count: number; expires: number }
 
@@ -36,7 +39,7 @@ function reply(status: number, body: unknown, headers?: HeadersInit) {
   return Response.json(body, { status, headers: responseHeaders })
 }
 
-async function readBody(req: Request): Promise<Record<string, unknown>> {
+async function readBody(req: Request, sizeLimit = 16 * 1024): Promise<Record<string, unknown>> {
   const type = req.headers.get('content-type')?.split(';')[0]?.trim()
   if (type !== 'application/json') throw new RequestError(415, 'invalid')
   const origin = req.headers.get('origin')
@@ -54,7 +57,7 @@ async function readBody(req: Request): Promise<Record<string, unknown>> {
         const { done, value } = await reader.read()
         if (done) break
         size += value.length
-        if (size > 16 * 1024) {
+        if (size > sizeLimit) {
           void reader.cancel().catch(() => undefined)
           throw new RequestError(413, 'invalid')
         }
@@ -75,6 +78,47 @@ async function readBody(req: Request): Promise<Record<string, unknown>> {
 
 const text = (value: unknown) => typeof value === 'string' ? value.trim() : ''
 const conflict = () => new RequestError(409, 'conflict')
+
+function optionalProfileLabel(value: unknown) {
+  if (value === undefined) return undefined
+  const label = text(value)
+  if (!label || label.length > profileLabelLimit || /[\u0000-\u001f\u007f]/.test(label)) {
+    throw new RequestError(400, 'invalid')
+  }
+  return label
+}
+
+function isProfileJpeg(bytes: Buffer) {
+  if (bytes.length < 12 || bytes.readUInt16BE(0) !== 0xffd8 || bytes.readUInt16BE(bytes.length - 2) !== 0xffd9) return false
+
+  // Read the dimensions from the JPEG frame header before allowing the image to be served.
+  for (let offset = 2; offset + 4 <= bytes.length;) {
+    if (bytes[offset] !== 0xff) return false
+    const marker = bytes[offset + 1]
+    if (marker === 0xff) {
+      offset++
+      continue
+    }
+    if (marker === 0xda || marker === 0xd9) return false
+    const length = bytes.readUInt16BE(offset + 2)
+    if (length < 2 || offset + 2 + length > bytes.length) return false
+    if ((marker === 0xc0 || marker === 0xc2) && length >= 8) {
+      const height = bytes.readUInt16BE(offset + 5)
+      const width = bytes.readUInt16BE(offset + 7)
+      return width > 0 && height > 0 && width <= profilePhotoSize && height <= profilePhotoSize
+    }
+    offset += 2 + length
+  }
+  return false
+}
+
+function profilePhotoUpdate(user: User, value: unknown): ProfilePhoto | null | undefined {
+  if (value === undefined || value === null) return value
+  if (typeof value !== 'string' || value.length > profilePhotoBase64Limit) throw new RequestError(400, 'photo')
+  const bytes = Buffer.from(value, 'base64')
+  if (bytes.toString('base64') !== value || !isProfileJpeg(bytes)) throw new RequestError(400, 'photo')
+  return { version: digest(user.id + ':' + value), content: value }
+}
 
 function activeCount(tickets: Ticket[], studentId: string) {
   return tickets.filter((ticket) => !isClosed(ticket.status) && ticket.assigneeId === studentId).length
@@ -112,6 +156,10 @@ export function createApi(store: JsonStore = fileStore(dataDirectory()), serverl
   let mailRun: Promise<void> | undefined
   let closed = false
 
+  async function readProfile(user: User) {
+    return (await store.read<StoredProfile>(profileKey(user)))?.value
+  }
+
   async function loadTickets(): Promise<StoredTicket[]> {
     const value = (await store.read<StoredTicket[]>(ticketKey))?.value ?? []
     if (!Array.isArray(value)) throw new Error('Invalid request file')
@@ -135,7 +183,7 @@ export function createApi(store: JsonStore = fileStore(dataDirectory()), serverl
     const [all, accounts, profile, cursor] = await Promise.all([
       current ?? loadTickets(),
       user.role === 'admin' ? listUsers(store) : undefined,
-      user.role !== 'admin' ? store.read<PortalProfile>(profileKey(user)) : undefined,
+      user.role !== 'admin' ? readProfile(user) : undefined,
       user.role === 'student' ? readCursor(user) : 0,
     ])
     const visible = all.filter((ticket) => canSee(ticket, user))
@@ -144,7 +192,10 @@ export function createApi(store: JsonStore = fileStore(dataDirectory()), serverl
       tickets: visible.map((ticket) => visibleTicket(ticket, user)),
       students: accounts?.filter(({ role }) => role === 'student').map(({ id, name }) => ({ id, name })) ?? [],
       accounts,
-      profile: profile?.value,
+    }
+    if (profile) {
+      const { photo, ...details } = profile
+      result.profile = { ...details, photoVersion: photo?.version }
     }
     if (user.role === 'student') {
       result.notifications = {
@@ -157,6 +208,9 @@ export function createApi(store: JsonStore = fileStore(dataDirectory()), serverl
 
   async function saveProfile(user: User, body: Record<string, unknown>) {
     if (user.role === 'admin') throw new RequestError(403, 'forbidden')
+    const displayName = optionalProfileLabel(body.displayName)
+    const department = optionalProfileLabel(body.department)
+    const photo = profilePhotoUpdate(user, body.photo)
     const { bio, skills, available } = body
     if (typeof bio !== 'string' || bio.length > 400 || typeof available !== 'boolean'
       || !Array.isArray(skills) || skills.length > 8
@@ -164,12 +218,30 @@ export function createApi(store: JsonStore = fileStore(dataDirectory()), serverl
       throw new RequestError(400, 'invalid')
     }
     const uniqueSkills = [...new Map(skills.map((skill) => [skill.trim().toLowerCase(), skill.trim()])).values()]
-    const profile: PortalProfile = {
+    const profile: StoredProfile = {
       bio: bio.trim(),
       skills: user.role === 'student' ? uniqueSkills : [],
       available: user.role === 'student' && available,
     }
-    await updateJson(store, profileKey(user), () => profile, () => profile)
+    await updateJson(store, profileKey(user), () => profile, (current) => ({
+      ...profile,
+      displayName: displayName ?? current.displayName,
+      department: department ?? current.department,
+      photo: photo === undefined ? current.photo : photo ?? undefined,
+    }))
+  }
+
+  async function getProfilePhoto(user: User, version: string) {
+    const photo = user.role === 'admin' ? undefined : (await readProfile(user))?.photo
+    if (photo?.version !== version) throw new RequestError(404, 'missing')
+    const bytes = Uint8Array.from(Buffer.from(photo.content, 'base64'))
+    return new Response(bytes, {
+      headers: {
+        'Content-Type': 'image/jpeg',
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    })
   }
 
   async function markNotificationsRead(user: User, { through }: Record<string, unknown>) {
@@ -324,10 +396,12 @@ export function createApi(store: JsonStore = fileStore(dataDirectory()), serverl
         if (existing.requesterId !== user.id) throw conflict()
         return false
       }
+      const profile = await readProfile(user)
+      const requester = withProfileIdentity(user, profile)
       const ticket: StoredTicket = {
         id, category, campus: campus as Campus, description, due,
         title: title || categoryNames[category],
-        requester: user.name, requesterId: user.id, department: user.department,
+        requester: requester.name, requesterId: user.id, department: requester.department,
         status: 'Open', assignee: null, assigneeId: null,
         notificationId: (tickets[0]?.notificationId ?? 0) + 1,
         history: [{ type: 'create', actor: user.name, at: new Date().toISOString() }],
@@ -448,8 +522,12 @@ export function createApi(store: JsonStore = fileStore(dataDirectory()), serverl
         return reply(200, await workspace(user))
       }
       if (req.method === 'POST' && path === '/api/profile') {
-        await saveProfile(user, await readBody(req))
+        await saveProfile(user, await readBody(req, profilePhotoBase64Limit + 16 * 1024))
         return reply(200, await workspace(user))
+      }
+      const photoRoute = /^\/api\/profile\/photo\/([a-f0-9]{64})$/.exec(path)
+      if (req.method === 'GET' && photoRoute) {
+        return await getProfilePhoto(user, photoRoute[1])
       }
       if (req.method === 'POST' && path === '/api/notifications/read') {
         return reply(200, await workspace(user, await markNotificationsRead(user, await readBody(req))))

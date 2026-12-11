@@ -7,8 +7,8 @@ KBU TechCare is the KBU DTI student digital service desk. It uses React, TypeScr
 | Role | Actions |
 | --- | --- |
 | Admin | See all requests, filter overdue or reported work, assign or reassign students, clear reports, and cancel requests. |
-| Teacher & Staff | Post a campus request, track their own requests, approve deliveries, ask for revisions, cancel a request, and send a report. |
-| Student | Browse open requests, accept up to two active tasks, submit work, respond to revisions, and send a report. |
+| Requester | Post a campus request, track their own requests, approve deliveries, ask for revisions, cancel a request, and send a report. |
+| Tech Student | Browse open requests, accept up to two active tasks, submit work, respond to revisions, and send a report. |
 
 Each account has one role. Requests record who changed them and when. The workspaces refresh automatically. Official certificates and credits are planned for a later release.
 
@@ -22,13 +22,21 @@ npm run demo:accounts
 npm run dev
 ```
 
-Sign in at [KBU TechCare](http://127.0.0.1:8443/). Use these shared credentials for local demos.
+Sign in at [KBU TechCare](http://127.0.0.1:8443/). The demo setup creates one Admin, five Requesters, and five Tech Students. Each account has its own profile.
 
 | Role | Email | Password |
 | --- | --- | --- |
 | Admin | `admin@innoz.test` | `admin@1234` |
-| Teacher & Staff | `staff@innoz.test` | `staff@1234` |
-| Student | `student@innoz.test` | `student@1234` |
+| Requester 1 | `staff@innoz.test` | `staff@1234` |
+| Requester 2 | `staff2@innoz.test` | `staff2@1234` |
+| Requester 3 | `staff3@innoz.test` | `staff3@1234` |
+| Requester 4 | `staff4@innoz.test` | `staff4@1234` |
+| Requester 5 | `staff5@innoz.test` | `staff5@1234` |
+| Tech Student 1 | `student@innoz.test` | `student@1234` |
+| Tech Student 2 | `student2@innoz.test` | `student2@1234` |
+| Tech Student 3 | `student3@innoz.test` | `student3@1234` |
+| Tech Student 4 | `student4@innoz.test` | `student4@1234` |
+| Tech Student 5 | `student5@innoz.test` | `student5@1234` |
 
 Run the demo setup once on the server that devices will connect to. Use a separate browser profile or device for each role when testing simultaneous access.
 

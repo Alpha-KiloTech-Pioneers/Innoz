@@ -17,6 +17,10 @@
       "destination": "/api/techcare?route=notifications/read"
     },
     {
+      "source": "/api/profile/photo/:version",
+      "destination": "/api/techcare?route=profile/photo/:version"
+    },
+    {
       "source": "/api/requests/:id/actions",
       "destination": "/api/techcare?route=requests/:id/actions"
     }

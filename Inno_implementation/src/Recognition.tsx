@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import type { PortalProfile, Ticket, TimelineEvent, User } from '../shared/workflow'
 import Icon, { type IconName } from './Icon'
+import ProfilePhoto, { profilePhotoUrl } from './ProfilePhoto'
 
 type Translate = (english: string, thai: string) => string
 type Contribution = { ticket: Ticket; approval: TimelineEvent }
@@ -9,22 +11,54 @@ const logo = new URL('./assets/kbu-logo.png', import.meta.url).href
 const action = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-line bg-white px-4 py-2 text-sm font-semibold hover:bg-surface-muted'
 const letterNumber = (id: string) => 'LET-' + id.toUpperCase()
 
+function CertificateFrame() {
+  return <span className="certificate-frame" aria-hidden="true">
+    <span className="certificate-edge certificate-edge-top" />
+    <span className="certificate-edge certificate-edge-right" />
+    <span className="certificate-edge certificate-edge-bottom" />
+    <span className="certificate-edge certificate-edge-left" />
+    {['top-left', 'top-right', 'bottom-right', 'bottom-left'].map((corner) => <span
+      key={corner} className={`certificate-corner certificate-corner-${corner}`}>
+      <span className="certificate-scroll" />
+      <span className="certificate-leaf" />
+    </span>)}
+  </span>
+}
+
+function Laurel({ mirrored = false }: { mirrored?: boolean }) {
+  return <span className={mirrored ? 'certificate-laurel certificate-laurel-right' : 'certificate-laurel'} aria-hidden="true">
+    {[0, 1, 2, 3, 4, 5].map((leaf) => <span key={leaf} />)}
+  </span>
+}
+
 function Letter({ contribution, formatDate, t }: {
   contribution: Contribution
   formatDate: (date: string) => string
   t: Translate
 }) {
   const { ticket, approval } = contribution
+  const longNames = (ticket.assignee?.length ?? 0) > 55 || approval.actor.length > 55
+  const longDetails = (approval.note?.length ?? 0) > 350 || ticket.title.length > 85
+  const printLayout = longNames ? 'long-names' : longDetails ? 'long-details' : undefined
 
-  return <article className="appreciation-document" aria-label={t('Letter of appreciation', 'จดหมายขอบคุณ')}>
-    <img src={logo} alt="Kasem Bundit University" width={60} height={60} />
-    <p className="letter-brand">KBU TechCare</p>
+  return <article className="appreciation-document" data-compact-print={printLayout}
+    aria-label={t('Letter of appreciation', 'จดหมายขอบคุณ')}>
+    <CertificateFrame />
+    <header className="certificate-brand">
+      <div className="certificate-crest">
+        <Laurel />
+        <img src={logo} alt="Kasem Bundit University" width={72} height={72} />
+        <Laurel mirrored />
+      </div>
+      <p className="letter-brand">KBU TechCare</p>
+    </header>
     <h2 className="font-display">{t('Letter of Appreciation', 'จดหมายขอบคุณ')}</h2>
     <p>{t('Presented to', 'มอบให้แก่')}</p>
     <p className="letter-recipient font-display">{ticket.assignee}</p>
     <p>{t('In appreciation of your contribution to the campus project', 'เพื่อขอบคุณสำหรับการมีส่วนร่วมในโครงการ')}</p>
     <p className="letter-project">{ticket.title}</p>
     {approval.note && <blockquote>{approval.note}</blockquote>}
+    <div className="certificate-divider" aria-hidden="true"><span /></div>
     <footer className="letter-footer">
       <div>
         <p>{t('Approved by', 'อนุมัติโดย')}</p>
@@ -40,7 +74,7 @@ function Letter({ contribution, formatDate, t }: {
 }
 
 export default function Recognition({
-  view, user, profile, tickets, active, lettersHref, letterId, categoryLabel, formatDate, t, onEdit,
+  view, user, profile, tickets, active, lettersHref, letterId, categoryLabel, formatDate, t, roleLabel, onEdit, editor,
 }: {
   view: 'portfolio' | 'profile' | 'letters'
   user: User
@@ -52,16 +86,27 @@ export default function Recognition({
   categoryLabel: (category: number) => string
   formatDate: (date: string) => string
   t: Translate
-  onEdit: () => void
+  roleLabel: string
+  onEdit: (focus: 'details' | 'photo') => void
+  editor?: ReactNode
 }) {
   const [printTarget, setPrintTarget] = useState<Contribution>()
   const [query, setQuery] = useState('')
+  const [previewing, setPreviewing] = useState(false)
+  const editButton = useRef<HTMLButtonElement>(null)
+  const wasEditing = useRef(false)
+  const editing = Boolean(editor)
   const contributions = tickets.flatMap((ticket) => {
     if (ticket.status !== 'Completed' || !ticket.assignee) return []
     const approval = ticket.history.find(({ type }) => type === 'approve')
     return approval ? [{ ticket, approval }] : []
   }).sort((a, b) => b.approval.at.localeCompare(a.approval.at))
   const selectedLetter = letterId ? contributions.find(({ ticket }) => ticket.id === letterId) : undefined
+
+  useEffect(() => {
+    if (!editing && wasEditing.current) editButton.current?.focus({ preventScroll: true })
+    wasEditing.current = editing
+  }, [editing])
 
   useEffect(() => {
     if (!printTarget) return
@@ -76,41 +121,82 @@ export default function Recognition({
   }, [printTarget])
 
   if (view !== 'letters') {
-    const initials = user.name.trim().split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0]).join('').toUpperCase()
-    const stats: [IconName, string, number, string?][] = [
-      ['check', t('Completed projects', 'งานที่เสร็จสิ้น'), contributions.length],
-      ['briefcase', t('Active projects', 'งานที่กำลังทำ'), active, '#/tech-student/my-projects'],
-      ['award', t('Appreciation letters', 'จดหมายขอบคุณ'), contributions.length, lettersHref],
-      ['grid', t('Assigned projects', 'งานที่ได้รับมอบหมาย'), tickets.length + active, '#/tech-student/my-projects'],
+    const stats: [IconName, string, number, string, string][] = view === 'portfolio' ? [
+      ['briefcase', t('Active projects', 'งานที่กำลังทำ'), active, '#/tech-student/my-projects', 'neutral'],
+      ['check', t('Completed projects', 'งานที่เสร็จสิ้น'), tickets.filter(({ status }) => status === 'Completed').length, '#/tech-student/my-projects', 'success'],
+      ['award', t('Appreciation letters', 'จดหมายขอบคุณ'), contributions.length, lettersHref, 'review'],
+      ['grid', t('Assigned projects', 'งานที่ได้รับมอบหมาย'), tickets.length + active, '#/tech-student/my-projects', 'neutral'],
+    ] : [
+      ['briefcase', t('Total requests', 'คำขอทั้งหมด'), tickets.length, '#/requester/my-requests', 'neutral'],
+      ['clock', t('Pending reviews', 'รอตรวจรับ'), tickets.filter(({ status }) => status === 'Pending Review').length, '#/requester/pending-reviews', 'review'],
+      ['check', t('Completed', 'เสร็จสิ้น'), tickets.filter(({ status }) => status === 'Completed').length, '#/requester/completed', 'success'],
     ]
+    const skills = profile?.skills ?? []
 
-    return <div className="space-y-6">
+    return <div className="profile-page">
       <section className="portfolio-profile" aria-labelledby="profile-name">
         <div className="portfolio-cover"></div>
         <div className="portfolio-person">
-          <div className="portfolio-avatar" aria-hidden="true">{initials}</div>
-          <div className="min-w-0 grow">
-            {profile?.available && <p className="appreciation-badge">{t('Open to collaboration', 'พร้อมร่วมงาน')}</p>}
-            <h2 id="profile-name" className="text-3xl font-semibold [overflow-wrap:anywhere]">{user.name}</h2>
-            {profile?.bio && <p className="mt-1 whitespace-pre-line text-slate-700 [overflow-wrap:anywhere]">{profile.bio}</p>}
-            <p className="mt-2 text-sm text-muted">{user.department}</p>
+          <div className="profile-avatar-wrap">
+            <ProfilePhoto name={user.name} src={profilePhotoUrl(profile?.photoVersion)} className="portfolio-avatar" />
+            {!previewing && !editing && <button type="button" className="profile-avatar-action"
+              aria-label={t('Edit profile photo', 'แก้ไขรูปโปรไฟล์')} onClick={() => onEdit('photo')}>
+              <Icon name="camera" size={15} />
+            </button>}
           </div>
-          <button type="button" className={action} onClick={onEdit}>{t('Edit profile', 'แก้ไขโปรไฟล์')}</button>
+          <div className="min-w-0">
+            {profile?.available && <p className="appreciation-badge">{t('Open to collaboration', 'พร้อมร่วมงาน')}</p>}
+            <h2 id="profile-name" className="profile-name">{user.name}</h2>
+            <p className="profile-department">{user.department}</p>
+          </div>
+          <div className="profile-actions">
+            {!editing && !previewing && <button type="button" className={action} ref={editButton} onClick={() => onEdit('details')}>
+              <Icon name="edit" size={16} />{t('Edit profile', 'แก้ไขโปรไฟล์')}
+            </button>}
+            {!editing && <button type="button" className={action} onClick={() => setPreviewing((value) => !value)}>
+              <Icon name={previewing ? 'left' : 'eye'} size={16} />
+              {previewing ? t('Back to profile', 'กลับไปที่โปรไฟล์') : t('Preview profile', 'ดูตัวอย่างโปรไฟล์')}
+            </button>}
+          </div>
         </div>
-        {Boolean(profile?.skills.length) && <ul className="portfolio-skills">
-          {profile?.skills.map((skill) => <li key={skill}>{skill}</li>)}
-        </ul>}
       </section>
-      {view === 'portfolio' && <>
-        <dl className="recognition-stats">
-          {stats.map(([icon, label, value, href]) => <div className="workspace-stat" key={icon}>
-            <div className="workspace-stat-icon"><Icon name={icon} size={19} /></div>
-            <div>
-              <dt>{href ? <a className="hover:underline" href={href}>{label}</a> : label}</dt>
-              <dd>{value}</dd>
+      <div className={previewing ? 'profile-sections profile-sections-preview' : 'profile-sections'}>
+        <section className="profile-panel" aria-labelledby="profile-information">
+          <h2 id="profile-information" className="profile-panel-title"><Icon name="user" size={19} />
+            {previewing ? t('About', 'เกี่ยวกับ') : t('Personal & academic information', 'ข้อมูลส่วนตัวและหน่วยงาน')}
+          </h2>
+          {editor || <>
+            {!previewing && <dl className="profile-information-grid">
+              <div><dt>{t('Display name', 'ชื่อที่แสดง')}</dt><dd>{user.name}</dd></div>
+              <div><dt>{t('Role', 'บทบาท')}</dt><dd>{roleLabel}</dd></div>
+              <div><dt>{t('Department or faculty', 'หน่วยงานหรือคณะ')}</dt><dd>{user.department}</dd></div>
+            </dl>}
+            <div className={previewing ? '' : 'profile-bio'}>
+              {!previewing && <h3 className="text-sm font-semibold">{t('Bio', 'ประวัติย่อ')}</h3>}
+              <p className="text-sm leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]">
+                {profile?.bio || t('No bio added yet.', 'ยังไม่ได้เพิ่มประวัติย่อ')}
+              </p>
             </div>
-          </div>)}
-        </dl>
+            {skills.length > 0 && <div className="mt-4">
+              <h3 className="mb-2 text-sm font-semibold">{t('Skills', 'ทักษะ')}</h3>
+              <ul className="portfolio-skills">{skills.map((skill) => <li key={skill}>{skill}</li>)}</ul>
+            </div>}
+          </>}
+        </section>
+        {!previewing && <section className="profile-panel" aria-labelledby="profile-activity">
+          <h2 id="profile-activity" className="profile-panel-title"><Icon name="chart" size={19} />
+            {view === 'portfolio' ? t('Project activity', 'กิจกรรมโครงการ') : t('Service desk activity', 'กิจกรรมการขอรับบริการ')}
+          </h2>
+          <dl className="profile-activity-list">
+            {stats.map(([icon, label, value, href, tone]) => <div className="profile-metric" data-tone={tone} key={icon}>
+              <Icon name={icon} size={17} />
+              <dt><a href={href}>{label}</a></dt>
+              <dd>{value}</dd>
+            </div>)}
+          </dl>
+        </section>}
+      </div>
+      {view === 'portfolio' && !previewing &&
         <section id="contributions" className="space-y-3" aria-labelledby="contribution-title">
           <h2 id="contribution-title" className="text-xl font-semibold">{t('Verified contributions', 'ผลงานที่ผ่านการรับรอง')}</h2>
           {contributions.length ? <div className="recognition-grid">
@@ -125,8 +211,7 @@ export default function Recognition({
               <a className={action + ' mt-4'} href={lettersHref + '/' + ticket.id}>{t('View letter', 'ดูจดหมาย')}</a>
             </article>)}
           </div> : <p className="empty-state">{t('Projects will appear here when the requester approves your work.', 'โครงการจะแสดงที่นี่เมื่อผู้ขออนุมัติงานของคุณ')}</p>}
-        </section>
-      </>}
+        </section>}
     </div>
   }
 
@@ -158,6 +243,7 @@ export default function Recognition({
           const { ticket, approval } = contribution
           return <article className="letter-card" key={ticket.id}>
             <div className="letter-thumbnail" aria-hidden="true">
+              <CertificateFrame />
               <img src={logo} alt="" width={34} height={34} />
               <p className="font-display">{t('Letter of Appreciation', 'จดหมายขอบคุณ')}</p>
               <strong>{ticket.title}</strong>
