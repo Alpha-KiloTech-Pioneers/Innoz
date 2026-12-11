@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent, ReactNode } from 'react'
-import Icon, { type IconName } from './Icon'
-import ProfilePhoto, { prepareProfilePhoto, profilePhotoFileLimit, profilePhotoTypes, profilePhotoUrl } from './ProfilePhoto'
-import Recognition from './Recognition'
+import Icon, { type IconName } from './components/Icon'
+import ProfilePhoto, { prepareProfilePhoto, profilePhotoFileLimit, profilePhotoTypes, profilePhotoUrl } from './components/ProfilePhoto'
+import Recognition from './features/recognition/Recognition'
 import {
   activeLimit, campuses, campusDate, categoryNames, isClosed, profileLabelLimit, withProfileIdentity,
   type Campus, type NewRequest, type PortalProfile, type ProfileUpdate, type RequestAction,

@@ -1,5 +1,5 @@
-import { accountStore, authenticate, createAccount } from './accounts.ts'
-import type { Role } from '../shared/workflow.ts'
+import { accountStore, authenticate, createAccount } from '../accounts.ts'
+import type { Role } from '../../shared/workflow.ts'
 
 const store = accountStore()
 const participantRoles = [

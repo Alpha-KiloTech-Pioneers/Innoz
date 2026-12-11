@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { profilePhotoBase64Limit, profilePhotoSize } from '../shared/workflow'
+import { profilePhotoBase64Limit, profilePhotoSize } from '../../shared/workflow'
 
 export const profilePhotoTypes = ['image/jpeg', 'image/png', 'image/webp']
 export const profilePhotoFileLimit = 10 * 1024 * 1024

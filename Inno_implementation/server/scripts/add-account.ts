@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
-import { accountStore, createAccount, isEmail, normalizeEmail } from './accounts.ts'
-import { roles, type Role } from '../shared/workflow.ts'
+import { accountStore, createAccount, isEmail, normalizeEmail } from '../accounts.ts'
+import { roles, type Role } from '../../shared/workflow.ts'
 
 const [role, address, name, department, ...extra] = process.argv.slice(2)
 

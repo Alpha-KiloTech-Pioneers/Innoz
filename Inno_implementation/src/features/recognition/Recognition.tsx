@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { PortalProfile, Ticket, TimelineEvent, User } from '../shared/workflow'
-import Icon, { type IconName } from './Icon'
-import ProfilePhoto, { profilePhotoUrl } from './ProfilePhoto'
+import type { PortalProfile, Ticket, TimelineEvent, User } from '../../../shared/workflow'
+import Icon, { type IconName } from '../../components/Icon'
+import ProfilePhoto, { profilePhotoUrl } from '../../components/ProfilePhoto'
 
 type Translate = (english: string, thai: string) => string
 type Contribution = { ticket: Ticket; approval: TimelineEvent }
 
-const logo = new URL('./assets/kbu-logo.png', import.meta.url).href
+const logo = new URL('../../assets/kbu-logo.png', import.meta.url).href
 const action = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-line bg-white px-4 py-2 text-sm font-semibold hover:bg-surface-muted'
 const letterNumber = (id: string) => 'LET-' + id.toUpperCase()
 

@@ -2,6 +2,20 @@
 
 KBU TechCare is the KBU DTI student digital service desk. It uses React, TypeScript, Vite, Tailwind CSS, and a Node server with file storage.
 
+## Project structure
+
+| Path | Purpose |
+| --- | --- |
+| `src/` | React entry point and application shell |
+| `src/components/` | Shared icons and profile photo controls |
+| `src/features/recognition/` | Profiles, portfolios, and appreciation letters |
+| `src/styles/` and `src/assets/` | App styles and branding |
+| `server/` | Node API, authentication, storage, and notifications |
+| `server/scripts/` | Account creation and demo setup |
+| `shared/` | Workflow rules and types used by the app and API |
+| `api/` and `vercel.json` | Vercel function and routing configuration |
+| `Dockerfile` and `.dockerignore` | Container build and build context |
+
 ## V1 roles
 
 | Role | Actions |
@@ -23,6 +37,8 @@ npm run dev
 ```
 
 Sign in at [KBU TechCare](http://127.0.0.1:8443/). The demo setup creates one Admin, five Requesters, and five Tech Students. Each account has its own profile.
+
+If `npm run dev` reports that another Vite process is already running, open the URL shown in the error first; the existing server may already be available. If it is not responding, verify that the reported process is a stale Vite server for this project, stop that process, and rerun `npm run dev`. Avoid `--bypass-lock` when another server is active.
 
 | Role | Email | Password |
 | --- | --- | --- |
@@ -63,13 +79,25 @@ For multiple devices, point all users at the same Node server. The server defaul
 
 Accounts, requests, and sessions are stored in `.techcare/` by default. Set `TECHCARE_DATA_DIR` to an absolute path on a private, persistent volume for hosting and use that same value when creating accounts. Run one server instance against that directory and back it up.
 
+## Run with Docker
+
+From `Inno_implementation`, build the image and start the container.
+
+```sh
+docker build --tag innoz .
+docker run -d --name innoz -p 127.0.0.1:8443:8443 --mount type=volume,source=innoz-data,target=/app/data innoz
+docker exec innoz npm run demo:accounts
+```
+
+Open [KBU TechCare](http://127.0.0.1:8443/) and use one of the demo accounts above. The `innoz-data` volume holds accounts, sessions, profiles, requests, and notification state across container replacements. For an individual account, run `docker exec innoz npm run account --` followed by the same role, email, name, and department arguments used above.
+
 ## Deploy with Vercel
 
 Deploy the full source repository. Vercel serves the React page and runs the Innoz API under the same URL. The API saves accounts, sessions, requests, and notifications as JSON files in a [private Vercel Blob store](https://vercel.com/docs/vercel-blob/private-storage).
 
-1. Set the Vercel **Root Directory** to `Inno_implementation` and select Node.js 22 or later.
-2. In Vercel **Storage**, create a **private** Blob store and connect it to the project with `BLOB_READ_WRITE_TOKEN` in the Production environment. Redeploy the full project so the API receives the token.
-3. To create accounts on the deployed store, set its `BLOB_READ_WRITE_TOKEN` in a private local terminal and run the `npm run account` commands in **Create individual accounts**. The commands write to Blob when the token is present. Use `npm run demo:accounts` with this token only for a protected test deployment because the demo passwords are shared.
+1. Import the repository and set **Root Directory** to `Inno_implementation`. The project pins Node.js 22 and sets the Vite preset, `npm ci`, `npm run build`, and the `dist` output directory in `vercel.json`.
+2. In Vercel **Storage**, create a **private** Blob store and connect it to the project. Include `BLOB_READ_WRITE_TOKEN` in the environment you deploy to, such as Production, before building the deployment.
+3. In a private terminal inside `Inno_implementation`, set `BLOB_READ_WRITE_TOKEN` to the token for that same store. Run `npm run demo:accounts` to seed the 11 accounts listed above on a protected test deployment. For a campus pilot, use the `npm run account` commands in **Create individual accounts**.
 
 All three devices use the same Vercel URL. On a fresh store, create the accounts before signing in. A signed-out request to `/api/workspace` returns `401` with `{"error":"signIn"}`. A `503` with `{"error":"storageSetup"}` means the deployment needs its Blob token.
 
