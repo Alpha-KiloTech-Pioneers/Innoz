@@ -3,6 +3,7 @@ import type { ChangeEvent, FormEvent, ReactNode } from 'react'
 import Icon, { type IconName } from './components/Icon'
 import ProfilePhoto, { prepareProfilePhoto, profilePhotoFileLimit, profilePhotoTypes, profilePhotoUrl } from './components/ProfilePhoto'
 import Recognition from './features/recognition/Recognition'
+import { tabSessionId } from './tabSession'
 import {
   activeLimit, campuses, campusDate, categoryNames, isClosed, profileLabelLimit, withProfileIdentity,
   type Campus, type NewRequest, type PortalProfile, type ProfileUpdate, type RequestAction,
@@ -160,7 +161,10 @@ class ApiError extends Error {}
 async function request<T>(path: string, body?: object, signal?: AbortSignal): Promise<T> {
   const response = await fetch('/api/' + path, {
     method: body ? 'POST' : 'GET',
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    headers: {
+      'X-Techcare-Tab': tabSessionId(),
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
     body: body ? JSON.stringify(body) : undefined,
     signal,
   })
@@ -934,7 +938,7 @@ export default function App() {
               {fullscreen ? t('Exit full screen', 'ออกจากโหมดเต็มจอ') : t('Full screen', 'เต็มหน้าจอ')}
             </button>}
           {user && <button type="button" className={secondary} disabled={busy} onClick={() => void signOut()}>
-            {authOperation === 'sign-out' ? <>{spinner}{t('Signing out…', 'กำลังออกจากระบบ…')}</> : t('Sign out', 'ออกจากระบบ')}
+            {authOperation === 'sign-out' ? <>{spinner}{t('Signing out…', 'กำลังออกจากระบบ…')}</> : t('Switch account', 'สลับบัญชี')}
           </button>}
         </div>
       </div>

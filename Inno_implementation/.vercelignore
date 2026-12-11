@@ -1,0 +1,13 @@
+.vercel/
+.techcare/
+.env*
+node_modules/
+dist/
+build/
+.cache/
+.vite/
+*.log
+*-debug.log
+*.pem
+*.key
+*.crt

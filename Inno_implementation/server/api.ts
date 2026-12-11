@@ -148,6 +148,7 @@ export function createApi(store: JsonStore = fileStore(dataDirectory()), serverl
   const ticketKey = 'techcare-requests.json'
   const sessionFile = 'techcare-sessions.json'
   const loginFile = 'techcare-login-limits.json'
+  const sessionKey = (token: string, tabId: string) => digest(token + ':' + tabId)
   const cursorKey = (user: User) => 'notifications/techcare-read-' + user.id + '.json'
   const profileKey = (user: User) => 'profiles/techcare-user-' + digest(user.id) + '.json'
   const secureCookie = serverless || process.env.TECHCARE_SECURE_COOKIES === '1'
@@ -344,7 +345,7 @@ export function createApi(store: JsonStore = fileStore(dataDirectory()), serverl
     })
   }
 
-  async function signIn(req: Request, previousToken: string, address: string) {
+  async function signIn(req: Request, previousToken: string, tabId: string, address: string) {
     const body = await readBody(req)
     const email = normalizeEmail(text(body.email))
     const password = body.password
@@ -360,12 +361,11 @@ export function createApi(store: JsonStore = fileStore(dataDirectory()), serverl
       if (!user) throw new RequestError(401, 'credentials')
       await changeLoginCount(address, -1)
       const payload = await workspace(user)
-      const token = randomBytes(32).toString('hex')
+      const token = previousToken || randomBytes(32).toString('hex')
       await editSessions((sessions) => {
         const now = Date.now()
         for (const [key, session] of Object.entries(sessions)) if (session.expires <= now) delete sessions[key]
-        if (previousToken) delete sessions[digest(previousToken)]
-        sessions[digest(token)] = { user, expires: now + sessionDuration }
+        sessions[sessionKey(token, tabId)] = { user, expires: now + sessionDuration }
         return sessions
       })
       return reply(200, payload, { 'Set-Cookie': cookie(token, sessionDuration / 1000) })
@@ -499,21 +499,27 @@ export function createApi(store: JsonStore = fileStore(dataDirectory()), serverl
   async function respond(req: Request, address = 'unknown', path = new URL(req.url).pathname) {
     try {
       const token = req.headers.get('cookie')?.match(/(?:^|;\s*)techcare_session=([a-f0-9]{64})(?=;|$)/)?.[1] ?? ''
+      const rawTabId = req.headers.get('x-techcare-tab')
+        ?? (path.startsWith('/api/profile/photo/') ? new URL(req.url).searchParams.get('tab') : null)
+      const tabId = rawTabId && /^[a-f0-9]{64}$/.test(rawTabId) ? rawTabId : ''
       if (req.method === 'POST' && path === '/api/login') {
-        return await signIn(req, token, address)
+        if (!tabId) throw new RequestError(400, 'invalid')
+        return await signIn(req, token, tabId, address)
       }
       if (req.method === 'POST' && path === '/api/logout') {
         await readBody(req)
         if (token) await editSessions((sessions) => {
-          const key = digest(token)
+          const key = sessionKey(token, tabId)
           if (!sessions[key]) return
           delete sessions[key]
           return sessions
         })
-        return reply(200, {}, { 'Set-Cookie': cookie('', 0) })
+        return reply(200, {})
       }
 
-      const session = token ? (await store.read<Record<string, Session>>(sessionFile))?.value[digest(token)] : undefined
+      const session = token && tabId
+        ? (await store.read<Record<string, Session>>(sessionFile))?.value[sessionKey(token, tabId)]
+        : undefined
       if (!session || session.expires <= Date.now()) {
         throw new RequestError(401, 'signIn')
       }

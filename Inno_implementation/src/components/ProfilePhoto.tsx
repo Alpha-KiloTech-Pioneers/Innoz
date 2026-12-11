@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { profilePhotoBase64Limit, profilePhotoSize } from '../../shared/workflow'
+import { tabSessionId } from '../tabSession'
 
 export const profilePhotoTypes = ['image/jpeg', 'image/png', 'image/webp']
 export const profilePhotoFileLimit = 10 * 1024 * 1024
 
 export function profilePhotoUrl(version?: string) {
-  return version ? '/api/profile/photo/' + version : undefined
+  return version ? '/api/profile/photo/' + version + '?tab=' + tabSessionId() : undefined
 }
 
 export async function prepareProfilePhoto(file: File) {

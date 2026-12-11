@@ -54,7 +54,7 @@ If `npm run dev` reports that another Vite process is already running, open the 
 | Tech Student 4 | `student4@innoz.test` | `student4@1234` |
 | Tech Student 5 | `student5@innoz.test` | `student5@1234` |
 
-Run the demo setup once on the server that devices will connect to. Use a separate browser profile or device for each role when testing simultaneous access.
+Run the demo setup once on the server that devices will connect to. You can use multiple accounts in separate tabs in the same browser: open the app in another tab and sign in with the next account. Each tab keeps its own session. Use **Switch account** to change the account in the current tab.
 
 ## Create individual accounts
 
@@ -99,7 +99,7 @@ Deploy the full source repository. Vercel serves the React page and runs the Inn
 2. In Vercel **Storage**, create a **private** Blob store and connect it to the project. Include `BLOB_READ_WRITE_TOKEN` in the environment you deploy to, such as Production, before building the deployment.
 3. In a private terminal inside `Inno_implementation`, set `BLOB_READ_WRITE_TOKEN` to the token for that same store. Run `npm run demo:accounts` to seed the 11 accounts listed above on a protected test deployment. For a campus pilot, use the `npm run account` commands in **Create individual accounts**.
 
-All three devices use the same Vercel URL. On a fresh store, create the accounts before signing in. A signed-out request to `/api/workspace` returns `401` with `{"error":"signIn"}`. A `503` with `{"error":"storageSetup"}` means the deployment needs its Blob token.
+All accounts created in the connected Blob store can sign in at the same Vercel URL, including in separate tabs in the same browser. Each tab has its own session, so signing into another account in a new tab does not sign out the first tab. Use **Switch account** to change the account in the current tab. After deploying this session update, sign in again in each tab. On a fresh store, create the accounts before signing in. A signed-out request to `/api/workspace` returns `401` with `{"error":"signIn"}`. A `503` with `{"error":"storageSetup"}` means the deployment needs its Blob token.
 
 Your local `.techcare/` folder holds the accounts and requests for local development. To bring existing records to the deployed app, upload the JSON files privately under `innoz/v1/` in the connected Blob store, preserving paths such as `innoz/v1/accounts/` and `innoz/v1/techcare-requests.json`. Exclude the temporary files, login attempt records, and session records.
 
