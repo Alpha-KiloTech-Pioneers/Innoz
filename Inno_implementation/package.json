@@ -10,6 +10,7 @@
     "start": "node --experimental-strip-types server/start.ts",
     "preview": "vite preview",
     "account": "node --experimental-strip-types server/add-account.ts",
+    "demo:accounts": "node --experimental-strip-types server/seed-demo.ts",
     "typecheck": "tsc --noEmit",
     "format": "oxfmt"
   },

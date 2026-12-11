@@ -18,13 +18,31 @@ Use Node.js 22.12 or later. From `Inno_implementation`, run the following comman
 
 ```sh
 npm ci
-npm run account -- admin admin@example.test "Pilot Coordinator" "DTI"
-npm run account -- staff teacher@example.test "Pilot Teacher" "Faculty of Tourism"
-npm run account -- student student@example.test "Pilot Student" "DTI"
+npm run demo:accounts
 npm run dev
 ```
 
-Replace the example emails, names, and departments with the pilot accounts. Each account command prints a unique password once. Share it privately with that account holder. Open [KBU TechCare](http://127.0.0.1:8443/) and sign in. Use a separate browser profile or device for each role when testing simultaneous access.
+Sign in at [KBU TechCare](http://127.0.0.1:8443/). Use these shared credentials for local demos.
+
+| Role | Email | Password |
+| --- | --- | --- |
+| Admin | `admin@innoz.test` | `admin@1234` |
+| Teacher & Staff | `staff@innoz.test` | `staff@1234` |
+| Student | `student@innoz.test` | `student@1234` |
+
+Run the demo setup once on the server that devices will connect to. Use a separate browser profile or device for each role when testing simultaneous access.
+
+## Create individual accounts
+
+For a real pilot, replace the example emails, names, and departments with the participants’ details.
+
+```sh
+npm run account -- admin admin@example.test "Pilot Coordinator" "DTI"
+npm run account -- staff teacher@example.test "Pilot Teacher" "Faculty of Tourism"
+npm run account -- student student@example.test "Pilot Student" "DTI"
+```
+
+Each account command prints a unique password once. Share it privately with that account holder.
 
 ## Run the built app
 
